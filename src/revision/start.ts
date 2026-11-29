@@ -6,8 +6,9 @@
  * - `issueNumber` はそのまま、`inWork` を "01" にし、`issueType` を入力の値にする
  * - 前の版の変更の印を消す: 印の属性、`changeInline` のタグ（中身は残す）、`reasonForUpdate`。
  *   `changeType="delete"` の要素は取り除く（仕様書に明記は無く、「前の版で示した変更は版を上げるときに消す」からの解釈）
- * - 元の文字列の、書き換える範囲だけを書き換える（`xml/ranges.ts`）。`issueDate`・`qualityAssurance`・本文は変えない
- * - 発行（`inWork` を "00" に戻し、`issueNumber` を上げる）は扱わない
+ * - 元の文字列の、書き換える範囲だけを書き換える（`xml/ranges.ts`）。`issueDate`・本文は変えない
+ * - `qualityAssurance` は、`options.qualityAssurance: "unverified"` を渡したときだけ `unverified` に戻す（D-44 の RL-5）
+ * - 発行（`inWork` を "00" に戻し、`issueNumber` を上げる）は `releaseIssue`（`release.ts`）
  */
 import { describeLocation } from '../brex/check.js';
 import type { NodeLocation } from '../brex/types.js';
@@ -32,6 +33,12 @@ import {
   type TextSplice,
 } from '../xml/ranges.js';
 import { defaultXmlEngine } from '../xml/xmldom-fontoxpath.js';
+import {
+  checkQualityAssuranceInput,
+  planQualityAssurance,
+  qualityAssuranceElementsOf,
+  readQualityAssurance,
+} from './quality-assurance.js';
 import type {
   RevisionRefusal,
   RevisionRefusalReason,
@@ -126,6 +133,30 @@ export function startRevision(xml: string, options: StartRevisionOptions): Start
       `issueType "new" can be kept only when starting from issue 001-00 (this is ${previousIssue.issueNumber}-${previousIssue.inWork}).`,
     );
   }
+  const qaElements = qualityAssuranceElementsOf(status);
+  const resetQa = options.qualityAssurance !== undefined;
+  if (resetQa) {
+    const problem = checkQualityAssuranceInput(options.qualityAssurance, {
+      keep: false,
+      verified: false,
+    });
+    if (problem) {
+      refuse(
+        'quality-assurance-input-error',
+        `${problem} Omit qualityAssurance to leave the element as written.`,
+      );
+    } else if (qaElements.length === 0) {
+      refuse(
+        'no-quality-assurance',
+        'qualityAssurance: "unverified" was given, but the status element has no qualityAssurance element.',
+      );
+    } else if (qaElements.length > 1) {
+      refuse(
+        'multiple-quality-assurance',
+        `The status element has ${qaElements.length} qualityAssurance elements (one per applicability). Which of them goes back to unverified is not decided here: omit qualityAssurance and edit them yourself.`,
+      );
+    }
+  }
   if (refusals.length > 0) return { ...fail(), previous };
 
   const all = descendantsAndSelf(root);
@@ -197,6 +228,10 @@ export function startRevision(xml: string, options: StartRevisionOptions): Start
   }
   splices.push(setAttributeSplice(xml, rangeOf(issueInfoEl), 'inWork', '01'));
   splices.push(setAttributeSplice(xml, rangeOf(status), 'issueType', issueType));
+  const qaPlan = resetQa
+    ? planQualityAssurance(xml, rangeOf(qaElements[0]), qaElements[0], 'unverified')
+    : undefined;
+  if (qaPlan?.splice) splices.push(qaPlan.splice);
   const out = applySplices(xml, splices);
 
   // DOM で同じ操作をして、結果を比べる
@@ -209,6 +244,7 @@ export function startRevision(xml: string, options: StartRevisionOptions): Start
   for (const el of marked) for (const a of CHANGE_ATTRIBUTES) el.removeAttribute(a);
   issueInfoEl.setAttribute('inWork', '01');
   status.setAttribute('issueType', issueType);
+  qaPlan?.applyToDom();
   (root as unknown as { normalize(): void }).normalize();
   let reparsed: Document;
   try {
@@ -232,9 +268,23 @@ export function startRevision(xml: string, options: StartRevisionOptions): Start
   removedCounts.deletedElements = outerDeleted.map((el) => deletedLocations.get(el)!);
 
   const issueInfo = { issueNumber: previousIssue.issueNumber, inWork: '01' };
+  const qualityAssurance = qaElements.map((el) => readQualityAssurance(el));
   notes.push(
-    'The original issue is not changed: write the result under the new file name and keep the released issue in the CSDB. issueDate and qualityAssurance were not changed.',
+    'The original issue is not changed: write the result under the new file name and keep the released issue in the CSDB. issueDate was not changed.',
   );
+  if (resetQa) {
+    notes.push(
+      qaPlan?.changed
+        ? 'qualityAssurance was set back to unverified, as asked.'
+        : 'qualityAssurance was already unverified; it was not changed.',
+    );
+  } else if (qualityAssurance.some((q) => !q.unverified)) {
+    notes.push(
+      'qualityAssurance was not changed: the in-work issue still says it is verified. When a data module is changed and needs re-verification, its QA status goes back to unverified (Chap 3.7, Para 2.3). Whether this change needs it is for the author to decide: pass qualityAssurance: "unverified" to startRevision, or state the QA status when the issue is released (releaseIssue).',
+    );
+  } else {
+    notes.push('qualityAssurance was not changed.');
+  }
   if (outerDeleted.length > 0) {
     notes.push(
       `${outerDeleted.length} element(s) marked changeType="delete" in the previous issue were removed. Validate the result against the XSD: a parent can be left without a required child.`,
@@ -290,6 +340,7 @@ export function startRevision(xml: string, options: StartRevisionOptions): Start
     issueInfo,
     issueType,
     ...(fileName ? { fileName } : {}),
+    ...(qualityAssurance.length > 0 ? { qualityAssurance } : {}),
     removed: removedCounts,
     notes,
   };

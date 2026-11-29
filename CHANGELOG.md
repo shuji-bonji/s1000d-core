@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.22.0 (2026-11-29)
+
+作業中の版を発行する操作を足しました（[shuji-bonji/s1000d-stack#29](https://github.com/shuji-bonji/s1000d-stack/issues/29)。s1000d-stack の DECISIONS の D-44、設計は `docs/design/core-release-issue.md`）。0.15.0 の `startRevision` で始めた作業中の版を、発行済みの版にできます。
+
+### 追加
+
+- **`releaseIssue(xml, options)`。** 作業中の版（`inWork` が `00` でない DM・PM）の XML から、発行済みの版の XML を作ります。
+  - `issueNumber` を 1 つ上げ、`inWork` を `00` にし、`issueDate` を入力の日付にします（`000-NN` は `001-00`、`005-01` は `006-00` になります）。書き換えるのは、その属性の値の範囲だけです。
+  - `options.issueDate`（`YYYY-MM-DD`）は必須です。発行日の意味はプロジェクトが決めるので（BRDP-S1-00049）、実行した日で補いません。
+  - `options.qualityAssurance` は必須です。`"unverified"`、`{ first, second? }`（`tabtop`・`onobject`・`ttandoo`）、`"keep"`（書かれているまま）のどれかを渡します。検証したという事実は、core が作りません。書かれている形が渡された形と同じなら、文字列を変えません。
+  - `issueType` は変えません。`new` のまま始めた `001-NN` を発行するときだけ、`options.issueType`（`changed`・`revised`・`status`）が必須です。ほかのときに渡すと断ります。
+  - 変更の印と `reasonForUpdate` は変えません（次の `startRevision` が取り除きます）。
+  - 結果は `released`、`xml`、`refusals[]`、`previous`、`issueInfo`、`issueType`、`issueDate`、`qualityAssurance[]`、`specIssue`、`fileName`（DM のときだけ）、`notes` です。ファイルは書きません。
+- **発行すると既定 BREX の違反になる組を、発行後の版の番号で確かめて断ります。** 条件は、文書の `xsi:noNamespaceSchemaLocation` から読んだ S1000D の版に合わせます。
+
+  | `refusals[].reason`            | 条件                                                                                                                                                                                                                                               |
+  | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `change-marks-need-issue-type` | 変更の印か `changeInline` があり、`issueType` が、その版で変更の印を持てる値でない（属性が無い場合を含む）。持てる値は、Issue 7 では `changed`・`status`・`rinstate-changed`・`rinstate-status`、Issue 4.0〜4.2 では `changed`・`rinstate-changed` |
+  | `reason-for-update-missing`    | DM で、発行後の `issueNumber` が `002` 以降、`issueType` が `changed` 以外で、`reasonForUpdate` が 1 つも無い（BREX-S1-00038）                                                                                                                     |
+  | `issue-number-overflow`        | 発行後の `issueNumber` を、その版の XSD に書けない（Issue 4.0〜4.2 は `999` の次、Issue 7 は `99999` の次）                                                                                                                                        |
+
+  ほかに断る場合は、`not-in-work`（`inWork` が `00`）、`unsupported-issue-type`（`deleted`・`rinstate-*`）、`issue-date-input-error`、`issue-type-input-error`、`quality-assurance-input-error`、`no-quality-assurance`、`multiple-quality-assurance`、`no-issue-info`、`no-issue-date`、`xml-not-well-formed`、`ranges-unavailable`、`internal-mismatch` です。Issue 5.0・6 と、版を読めない文書では、Issue 7 の条件を使い、`notes` で知らせます。
+
+- **`startRevision` の `options.qualityAssurance`。** `"unverified"` を渡すと、`qualityAssurance` を `unverified` に戻します。変更して検証のやり直しが要る DM は `unverified` に戻す、という決まり（仕様書の Chap 3.7 Para 2.3）のための入力です。やり直しが要るかは書き手が決めるので、省略したときはこれまでと同じに、`qualityAssurance` を変えません。`qualityAssurance` が無い・2 つ以上ある文書に渡すと、`no-quality-assurance`・`multiple-quality-assurance` で断ります。
+- `startRevision` の結果に、書かれている `qualityAssurance[]` を足しました。
+
+### 変更
+
+- `startRevision` の `notes` の文を変えました。`qualityAssurance` を変えなかったときに、検証済みと書かれたままであることと、Chap 3.7 Para 2.3 の決まりを書きます。
+
+### 扱っていないもの
+
+- DML と、ほかの DM・PM が持つ参照（`dmRef`・`pmRef` の `issueInfo`）は書き換えません。
+- 削除と復帰の版（`issueType` が `deleted`・`rinstate-*`）は発行できません。
+- `editContent` の `issue-type-not-markable` は、Issue 7 の条件のままです（Issue 4.x では、変更の印を持つ `status` の版が既定 BREX の違反になります。[shuji-bonji/s1000d-stack#30](https://github.com/shuji-bonji/s1000d-stack/issues/30)）。
+
+### テスト
+
+- 自作の DM のテストを 23 件足しました（`src/revision/release.test.ts`）。
+- 配布物を使うテストを 2 件足しました（`src/revision/release.spec.test.ts`）。Bike Samples の DMC・PMC 110 件のうち、作業中の版を始められる 107 件を発行できます。発行した DMC 103 件は、XSD のエラーも、版と印に関わる既定 BREX のルール（BREX-S1-00030・00032・00033・00036・00038）の違反も、元の版より増えません。
+
 ## 0.21.0 (2026-11-29)
 
 S1000D Issue 7 の「内容を管理する機関」（`controlAuthority`）を、読み書きできるようにしました（[shuji-bonji/s1000d-stack#26](https://github.com/shuji-bonji/s1000d-stack/issues/26)）。0.20.0 で対応した Issue 4.0〜4.2 の `authorityName`・`authorityDocument` に当たる、Issue 7 の仕組みです。

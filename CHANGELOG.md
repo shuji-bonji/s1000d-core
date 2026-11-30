@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.26.0（未公開）
+
+英字の付いたパッチの版（`S1000D_4-1-A`）を、元の版（`4.1`）と区別して読むようにしました（[shuji-bonji/s1000d-stack#36](https://github.com/shuji-bonji/s1000d-stack/issues/36)、D-46）。
+
+> [!IMPORTANT]
+> 既存の結果が変わります。Issue 4.1 の配布物を置いた環境が対象です。
+>
+> - `S1000D_4-1-A` を宣言した文書（配布物では、Patch 4.1.A・B・C・E の既定 BREX の 4 件）は、`target.issue` と `schema.issue` が `4.1` ではなく `4.1.A` になり、Patch 4.1.A の XSD だけで検証します。Patch 4.1.A の XSD を置いていなければ、`schema-not-found`（`missingIssue.needed` は `4.1.A`）になります。
+> - `S1000D_4-1` を宣言した文書は、Patch 4.1.A の XSD を使わなくなります。これまでは、Patch 4.1.A の XSD も Issue 4.1 の候補に入り、フォルダーの名前の順によっては先頭になって使われていました。Issue 4.1 の XSD を置いていなければ、`schema-not-found`（`missingIssue.needed` は `4.1`）になります。
+> - 優先するフォルダー（`findSchemaDirs` の `preferred`、設定の `schemaDirs`）に Patch 4.1.A のフォルダーを選んでいても、`S1000D_4-1` を宣言した文書には使われなくなります。選んだフォルダーは、版の合う候補の中で先頭に移るだけです。
+> - `findSchemaDirs` が返す Patch 4.1.A のフォルダーの `issue` は、`4.1` ではなく `4.1.A` になります（s1000d-verify-mcp の `list_schemas` の表示が変わります）。
+>
+> 数字のパッチ（`4.0.1`・`4.0.2`）と、Issue 4.2・5.0・6・7 の読み方は変わりません。
+
+### 変更
+
+- **`parseSchemaLocation` は、`S1000D_4-1-A` を `4.1.A` と読みます。** これまでは、数字の区切りだけを読み、`4.1` を返していました。英字は 1 字だけで、`S1000D_<版>` の区画がそこで終わるとき（次が `/`・`\`、または文字列の終わり）にパッチとして読みます。`S1000D_4-1-D_Bike-Samples` のようなフォルダー名の `-D` は読みません。英字は大文字にそろえます。
+- **`readIssueFromXsd` は、`brex.xsd` の URL が `S1000D_4-1-A` のとき `4.1.A` を返します。** Patch 4.1.A の `brex.xsd` は、本文が `Issue number: 4.1`、URL が `S1000D_4-1-A` です。Patch 4.0.2 と同じく、URL のほうが細かいときは URL の版を使います。
+- **`isIssueString` は、最後に英大文字 1 字のパッチが付いた版（`4.1.A`・`6.A`）を受け付けます。** `buildSchemaLocation("descript", "4.1.A")` は `…/S1000D_4-1-A/xml_schema_flat/descript.xsd` を返します。小文字（`4.1.a`）や 2 字以上（`4.1.AB`）は受け付けません。
+- **`compareIssues` は、パッチの英字を比べます。** 先に数字の部分を比べ、同じなら、英字の無い版を前、英字どうしはアルファベットの順にします（`4.1` < `4.1.A` < `4.1.B` < `4.2`、`6` < `6.A` < `7`）。`4.1` と `4.1.A` は同じ版として扱いません。`locateXsd` は、この比べ方で文書の版と XSD の版を照らします。
+- 版ごとの条件（`issueRulesFor`・`reasonForUpdateOnIssue001`、作る側の要素の表）は、`4.1.A` を `4.1` と同じ条件で扱います。条件の境目は `4.0`・`4.1`・`4.2` で、`4.1.A` は `4.1` と `4.2` の間に入るためです。コードは変えていません。
+- `missingIssueHowTo` は、足りない版がパッチのとき（`4.1.A`・`4.0.2`）、その XSD が元の版の配布物の「Patches」の中にあることと、元の版の XSD とは別の版であることを書きます。
+
+### 追加
+
+- **`baseIssueOfPatch(issue)`。** パッチの版から元の版を返します（`4.1.A` → `4.1`、`4.0.2` → `4.0`）。パッチでなければ `undefined` です。
+
+### テスト
+
+- 自作のテストを 5 件足しました（`src/schema-location.test.ts` に 4 件、`src/verify/verify.test.ts` に 1 件）。`src/issue-rules.test.ts` の 1 件に、`4.0.2` と `4.1.A` を足しました。
+- 配布物を使うテスト（`src/issues.spec.test.ts`）の、Issue 4.1 の XSD の版の期待値を `['4.1.A', '4.1', '4.1']` に直しました。Bike Samples の 103 件が valid であることは変わりません。
+
 ## 0.25.0 (2026-11-30)
 
 > [!NOTE]

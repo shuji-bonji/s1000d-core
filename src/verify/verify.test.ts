@@ -197,6 +197,43 @@ describe('findSchemaDirs: 同じ版のフォルダーが複数あるとき', () 
       '4.0',
     );
   });
+  it('英字の付いたパッチの XSD は、元の版と別の版として読み、その版を宣言した文書だけに使う', () => {
+    const dir = mkdtempSync(join(tmpdir(), 's1000d-core-patch-letter-'));
+    try {
+      const base = {
+        'brex.xsd': patchStub('4.1', '4-1'),
+        'common.xsd': COMMON_XSD,
+        'note.xsd': NOTE_XSD,
+      };
+      put(join(dir, 'xml-schema-package', 'Schemas'), base);
+      // Issue 4.1 の Patch 4.1.A と同じ形: 「Issue number: 4.1」のまま、URL だけが S1000D_4-1-A
+      put(join(dir, 'patches', 'Patch 4.1.A', 'xml_schema_flat'), {
+        ...base,
+        'brex.xsd': patchStub('4.1', '4-1-A'),
+      });
+      const patchDir = join(dir, 'patches', 'Patch 4.1.A', 'xml_schema_flat');
+      const baseDir = join(dir, 'xml-schema-package', 'Schemas');
+      expect(readIssueFromXsd(join(patchDir, 'brex.xsd'))).toBe('4.1.A');
+      expect(readIssueFromXsd(join(baseDir, 'brex.xsd'))).toBe('4.1');
+      const dirs = findSchemaDirs([dir]);
+      expect(dirs.map((d) => d.issue)).toEqual(['4.1.A', '4.1']);
+      const patch = locateXsd('http://x/S1000D_4-1-A/xml_schema_flat/note.xsd', dirs);
+      expect(patch.ok && patch.xsdPath).toBe(join(patchDir, 'note.xsd'));
+      expect(patch.ok && patch.issue).toBe('4.1.A');
+      expect(patch.ok && patch.otherCandidates).toBeUndefined();
+      const plain = locateXsd('http://x/S1000D_4-1/xml_schema_flat/note.xsd', dirs);
+      expect(plain.ok && plain.xsdPath).toBe(join(baseDir, 'note.xsd'));
+      expect(plain.ok && plain.otherCandidates).toBeUndefined();
+      // 片方の版しか置いていなければ、もう片方の版の文書は検証しない
+      const onlyBase = locateXsd('http://x/S1000D_4-1-A/xml_schema_flat/note.xsd', [dirs[1]!]);
+      expect(onlyBase.ok).toBe(false);
+      expect(!onlyBase.ok && onlyBase.missingIssue).toEqual({ needed: '4.1.A', found: ['4.1'] });
+      const onlyPatch = locateXsd('http://x/S1000D_4-1/xml_schema_flat/note.xsd', [dirs[0]!]);
+      expect(!onlyPatch.ok && onlyPatch.missingIssue).toEqual({ needed: '4.1', found: ['4.1.A'] });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
   it('中身が同じ写しは 1 つにまとめ、データ辞書でない側を残す。絶対 URL で import する写しは除く', () => {
     const dirs = findSchemaDirs([spec]);
     expect(dirs.map((d) => d.dir.slice(spec.length + 1))).toEqual([

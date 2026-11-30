@@ -48,7 +48,7 @@ describe('CsdbIndex の版の順', () => {
 
 describe('issueRulesFor', () => {
   it('Issue 4.0〜4.2 は status に変更の印を持たせず、発行番号は 999 まで', () => {
-    for (const issue of ['4.0', '4.0.1', '4.1', '4.2']) {
+    for (const issue of ['4.0', '4.0.1', '4.0.2', '4.1', '4.1.A', '4.2']) {
       const r = issueRulesFor(issue);
       expect(r.markableIssueTypes).toEqual(['changed', 'rinstate-changed']);
       expect(r.maxIssueNumber).toBe(999);

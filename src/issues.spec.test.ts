@@ -74,8 +74,8 @@ const EXPECTED: Expected[] = [
     bom: 1,
     valid: 103,
     schemaNotFound: 0,
-    // 版が同じで中身の違う XSD が 3 組ある（Patch 4.1.A、直下、XML Schema Package）
-    schemaIssues: ['4.1', '4.1', '4.1'],
+    // XSD が 3 組ある。Patch 4.1.A は別の版（4.1.A）。直下と XML Schema Package は、版が同じで中身が違う
+    schemaIssues: ['4.1.A', '4.1', '4.1'],
     defaultBrex: 'DMC-S1000D-E-04-10-0301-00A-022A-D_013-00',
     measured: 58,
     textNodes: 1495,

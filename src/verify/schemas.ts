@@ -4,7 +4,8 @@
  * - 配布物は再配布できない（D-03）ので、XSD は利用者が展開したフォルダーから探す。
  * - 内側の zip をどの名前で展開しても見つかるように、`brex.xsd` を含む `xml_schema_flat/` フォルダーを再帰的に探す。
  * - 版（Issue）は `brex.xsd` 冒頭の `<xs:documentation>Issue number: 7</xs:documentation>` か
- *   URL の `S1000D_7` から読む。フォルダー名には頼らない。
+ *   URL の `S1000D_7` から読む。フォルダー名には頼らない。パッチの版（`S1000D_4-0-2`・`S1000D_4-1-A`）は、
+ *   元の版（4.0・4.1）とは別の版として読む。
  * - データ辞書の中の写しは、絶対 URL で import しているもの（オフラインでは解決できない）を除き、
  *   中身が XML Schema Package と同じものは 1 つにまとめる。
  * - 配布物の `xml_schema_cat/catalog.xml` は `rewritePrefix` を利用者が書き換える前提のものなので使わない。
@@ -20,7 +21,13 @@ import {
   statSync,
 } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
-import { compareIssues, isIssueString, parseSchemaLocation } from '../schema-location.js';
+import {
+  ISSUE_IN_PATH_RE,
+  compareIssues,
+  isIssueString,
+  issueFromPathSegment,
+  parseSchemaLocation,
+} from '../schema-location.js';
 
 export interface SchemaDir {
   /** `xml_schema_flat/` の絶対または相対パス（渡されたフォルダー基準） */
@@ -57,10 +64,11 @@ export function readIssueFromXsd(xsdPath: string): string | undefined {
     return undefined;
   }
   const m1 = /Issue number:\s*([0-9]+(?:\.[0-9]+)*)/i.exec(head);
-  const m2 = /S1000D_([0-9]+(?:-[0-9]+)*)/i.exec(head);
+  const m2 = ISSUE_IN_PATH_RE.exec(head);
   const fromText = m1?.[1];
-  const fromUrl = m2?.[1]?.replace(/-/g, '.');
-  // パッチの XSD には、「Issue number: 4.0」と書いたまま URL だけを `S1000D_4-0-2` にしたものがある（Issue 4.0 の Patch 4.0.2）。
+  const fromUrl = m2 ? issueFromPathSegment(m2[1]!) : undefined;
+  // パッチの XSD には、「Issue number」を元の版のまま、URL だけをパッチの版にしたものがある
+  // （Issue 4.0 の Patch 4.0.2 は「4.0」と `S1000D_4-0-2`、Issue 4.1 の Patch 4.1.A は「4.1」と `S1000D_4-1-A`）。
   // 文書の側は URL（`xsi:noNamespaceSchemaLocation`）で版を示すので、URL のほうが細かいときは URL を使う
   if (fromText && fromUrl && fromUrl !== fromText && fromUrl.startsWith(`${fromText}.`))
     return fromUrl;

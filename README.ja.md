@@ -102,6 +102,8 @@ try {
 }
 ```
 
+XSD は、文書の版（`xsi:noNamespaceSchemaLocation` の `S1000D_<版>`）と同じ版のものだけを使います。Issue 4.0 の文書に対して Issue 7 の XSD しか置かれていないときは、検証せずに `schema.state` を `schema-not-found` にし、`schema.missingIssue`（例: `{ needed: '4.0', found: ['7'] }`）で足りない版を返します。別の版の XSD に通っても、文書がその版に沿っていることは分からないためです。文書の版か XSD の版が読めず、比べられないまま検証したときは、`schema.issueNotCompared` が付きます。
+
 `VerificationStatus` には S1000D 準拠を表す 1 つの真偽値を置いていません。XSD と BREX の機械判定に通っても、nonContextRules（`brex.manualChecks`）と人が読むビジネスルール文書が残るためです。
 
 ## 配布物と CSDB の場所

@@ -155,6 +155,7 @@ export async function verifyDataModule(
       status.schema = {
         state: 'schema-not-found',
         reason: `${located.reason}: ${located.message}`,
+        ...(located.missingIssue ? { missingIssue: located.missingIssue } : {}),
       };
     } else {
       try {
@@ -170,6 +171,7 @@ export async function verifyDataModule(
           xsdPath: located.xsdPath,
           errorCount: r.errors.length,
           validator: r.validator,
+          ...(located.issueNotCompared ? { issueNotCompared: located.issueNotCompared } : {}),
         };
       } catch (e) {
         const msg = e instanceof SchemaLoadError ? e.message : String(e);

@@ -20,7 +20,7 @@ import {
   statSync,
 } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
-import { parseSchemaLocation } from '../schema-location.js';
+import { compareIssues, isIssueString, parseSchemaLocation } from '../schema-location.js';
 
 export interface SchemaDir {
   /** `xml_schema_flat/` の絶対または相対パス（渡されたフォルダー基準） */
@@ -202,6 +202,13 @@ export type LocateXsdResult =
        * 使ったのは `schemaDir`（見つかった順の先頭）で、ここに挙がるフォルダーの XSD では結果が変わり得る
        */
       otherCandidates?: SchemaDir[];
+      /**
+       * 文書の版と XSD の版を比べられないまま、この XSD を使ったときだけ付く。
+       * `document` は文書の版（`xsi:noNamespaceSchemaLocation` の `S1000D_<版>`）が読めなかった、
+       * `schema` は XSD の版（`brex.xsd`）が読めなかった、`both` は両方。
+       * 付いているとき、この XSD が文書の版のものかどうかは確かめられていない
+       */
+      issueNotCompared?: 'document' | 'schema' | 'both';
     }
   | {
       ok: false;
@@ -210,19 +217,61 @@ export type LocateXsdResult =
         | 'no-schema-location'
         /** `xml_schema_flat/` がフォルダー群に無い */
         | 'no-schema-dir'
-        /** 版の合う `xml_schema_flat/` が無い（複数の版が置かれている） */
+        /** 文書の版に合う `xml_schema_flat/` が無い（候補が 1 つでも、版が違えば使わない） */
         | 'issue-mismatch'
         /** 該当する `<schemaName>.xsd` が無い */
         | 'xsd-not-found';
       message: string;
       candidates: SchemaDir[];
+      /**
+       * `issue-mismatch` で、文書の版が読めたときだけ付く。
+       * `needed` は文書の版（この版の配布物が要る）、`found` は見つかった XSD の版（重複なし、見つかった順）
+       */
+      missingIssue?: MissingIssue;
     };
+
+/** 検証に要るのに見つからなかった版と、見つかった版 */
+export interface MissingIssue {
+  /** 文書の版。この版の XSD（配布物）が要る */
+  needed: string;
+  /** 見つかった `xml_schema_flat/` の版（版が読めなかったフォルダーは含めない） */
+  found: string[];
+}
+
+/** 2 つの版が同じか（"4" と "4.0" は同じ）。版の書き方として読めないものは、文字列が同じときだけ同じ */
+function sameIssue(a: string, b: string): boolean {
+  if (isIssueString(a) && isIssueString(b)) return compareIssues(a, b) === 0;
+  return a === b;
+}
+
+function issueMismatch(wanted: string | undefined, schemaDirs: SchemaDir[]): LocateXsdResult {
+  const found = [...new Set(schemaDirs.flatMap((d) => (d.issue === undefined ? [] : [d.issue])))];
+  const foundText = schemaDirs.map((d) => d.issue ?? '?').join(', ');
+  if (wanted === undefined) {
+    return {
+      ok: false,
+      reason: 'issue-mismatch',
+      message: `Several xml_schema_flat/ folders were found (issues: ${foundText}) but the document does not say which issue it follows (no S1000D_<issue> in xsi:noNamespaceSchemaLocation)`,
+      candidates: schemaDirs,
+    };
+  }
+  return {
+    ok: false,
+    reason: 'issue-mismatch',
+    message: `The document follows S1000D Issue ${wanted}, but only XSD for Issue ${foundText} was found. Validation was not run: an XSD of another issue cannot tell whether the document follows Issue ${wanted}. Missing: the XML schemas (xml_schema_flat/) of Issue ${wanted}`,
+    candidates: schemaDirs,
+    missingIssue: { needed: wanted, found },
+  };
+}
 
 /**
  * 対象データモジュールの `xsi:noNamespaceSchemaLocation` から、使う XSD のパスを決める。
  *
- * - 候補が 1 つなら版が読めなくてもそれを使う（版の食い違いは結果に `issue` として返すだけ）。
- * - 候補が複数なら、`schemaLocation` の版と `brex.xsd` から読んだ版が一致するものを使う。
+ * - 文書の版（`options.issue`、無ければ `schemaLocation` の版）と、`brex.xsd` から読んだ版が一致する候補を使う。
+ * - 一致する候補が無ければ、候補が 1 つでも `issue-mismatch` で断る。別の版の XSD では検証しない
+ *   （Issue 4.0 の文書が Issue 7 の XSD に通っても、Issue 4.0 に沿っていることは分からない）。`missingIssue` に足りない版を返す。
+ * - 候補が 1 つで、文書の版か XSD の版が読めず、比べられないときは、その候補を使い、`issueNotCompared` を付ける。
+ * - 候補が複数で、文書に版が書かれていないときは、その名前の XSD を持つ候補が 1 つだけならそれを使い、`issueNotCompared` を付ける。
  */
 export function locateXsd(
   schemaLocation: string | undefined,
@@ -251,25 +300,36 @@ export function locateXsd(
   const wantedIssue = options.issue ?? loc.issue;
   let chosen: SchemaDir | undefined;
   let otherCandidates: SchemaDir[] = [];
+  let issueNotCompared: 'document' | 'schema' | 'both' | undefined;
   if (schemaDirs.length === 1) {
-    chosen = schemaDirs[0];
+    const only = schemaDirs[0]!;
+    if (wantedIssue !== undefined && only.issue !== undefined) {
+      if (!sameIssue(only.issue, wantedIssue)) return issueMismatch(wantedIssue, schemaDirs);
+    } else {
+      issueNotCompared =
+        wantedIssue === undefined && only.issue === undefined
+          ? 'both'
+          : wantedIssue === undefined
+            ? 'document'
+            : 'schema';
+    }
+    chosen = only;
   } else {
-    const matching = schemaDirs.filter((d) => d.issue !== undefined && d.issue === wantedIssue);
+    const matching =
+      wantedIssue === undefined
+        ? []
+        : schemaDirs.filter((d) => d.issue !== undefined && sameIssue(d.issue, wantedIssue));
     chosen = matching[0];
     otherCandidates = matching.slice(1);
     if (!chosen && wantedIssue === undefined) {
       // 文書に版が書かれていない。この名前の XSD を持つフォルダーが 1 つだけなら、それを使う
       const having = schemaDirs.filter((d) => d.schemaNames.includes(schemaName));
-      if (having.length === 1) chosen = having[0];
+      if (having.length === 1) {
+        chosen = having[0];
+        issueNotCompared = 'document';
+      }
     }
-    if (!chosen) {
-      return {
-        ok: false,
-        reason: 'issue-mismatch',
-        message: `Several xml_schema_flat/ folders were found (issues: ${schemaDirs.map((d) => d.issue ?? '?').join(', ')}) but none matches issue ${wantedIssue ?? '(unknown)'}`,
-        candidates: schemaDirs,
-      };
-    }
+    if (!chosen) return issueMismatch(wantedIssue, schemaDirs);
   }
   const xsdPath = join(chosen.dir, `${schemaName}.xsd`);
   if (!existsSync(xsdPath)) {
@@ -287,5 +347,6 @@ export function locateXsd(
     schemaName,
     issue: chosen.issue ?? wantedIssue,
     ...(otherCandidates.length > 0 ? { otherCandidates } : {}),
+    ...(issueNotCompared ? { issueNotCompared } : {}),
   };
 }

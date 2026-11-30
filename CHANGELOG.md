@@ -1,9 +1,28 @@
 # Changelog
 
-## 未リリース
+## 0.24.0 (2026-11-30)
+
+文書の版と違う版の XSD では、検証しないようにしました（[shuji-bonji/s1000d-stack#33](https://github.com/shuji-bonji/s1000d-stack/issues/33)）。
+
+> [!IMPORTANT]
+> 既存の結果が変わります。配布物を 1 つの版しか置いていない環境で、別の版の文書を検証すると、これまでは `schema.state` が `valid` か `invalid` でしたが、`schema-not-found` になります。文書の版の配布物を置くと、元どおり検証します。
+
+### 変更
+
+- **`locateXsd` は、`xml_schema_flat/` の候補が 1 つでも、文書の版と XSD の版が違えば `issue-mismatch` で断ります。** これまでは、候補が 1 つなら版を比べずに使っていました。Issue 4.0 の文書に対して Issue 7 の XSD しか無いときも検証し、`verifyDataModule` は `schema.state: "valid"` を返していました。`target.issue`（`4.0`）と `schema.issue`（`7`）を見比べない限り、別の版で検証したことに気付けませんでした。Issue 4.0 の文書が Issue 7 の XSD に通っても、Issue 4.0 に沿っていることは分かりません。
+- 文書の版は、これまでと同じく `options.issue`、無ければ `xsi:noNamespaceSchemaLocation` の `S1000D_<版>` から読みます。XSD の版は `brex.xsd` から読みます。`"7"` と `"7.0"` は同じ版として扱います。
+
+### 追加
+
+- **`LocateXsdResult`（断ったとき）の `missingIssue`。** `issue-mismatch` で文書の版が読めたときに、`{ needed: "4.0", found: ["7"] }` の形で返します。`needed` は文書の版（この版の配布物が要ります）、`found` は見つかった XSD の版です。`message` にも同じ内容を文で書きます。
+- **`VerificationStatus.schema.missingIssue`。** `verifyDataModule` が、上の値をそのまま入れます。`schema.state` は `schema-not-found`、`schema.reason` は `issue-mismatch: …` です。
+- **`issueNotCompared`（`LocateXsdResult` と `VerificationStatus.schema`）。** 文書の版か XSD の版が読めず、比べられないまま XSD を使ったときに付きます。値は `document`（文書の版が読めない）・`schema`（XSD の版が読めない）・`both` です。この場合は、これまでと同じくその XSD で検証します。使った XSD が文書の版のものかどうかは、確かめられていません。
+- **`schemaIssueNotes(schema, specDir?)` と `missingIssueHowTo(needed, specDir?)`。** 上の 2 つの場合に、MCP サーバーが `_notes` に入れる文を作ります。足りない版があるときは、検証していないこと、足りない版、配布物を入手して置くまでの操作（入手先は `S1000D_DOWNLOADS_URL`、置く場所は `S1000D_SPEC_DIR` の下、確かめ方は s1000d-verify-mcp の `list_schemas`）を書きます。verify・writer・reader の 3 つのサーバーが同じ文を返すために、core に置きました。
+- 型 `MissingIssue` を書き出しました。
 
 ### テスト
 
+- 自作のテストを 5 件足し、1 件を書き換えました（`src/verify/verify.test.ts`）。
 - Issue 4.0・4.1・4.2 の配布物を使うテストを 4 件足しました（`src/revision/issue-4x.spec.test.ts`。`S1000D_SPEC_ROOT` から読みます）。動きは変わりません。
   - 手順を持つ DMC（Issue 4.0 は 32 件、4.1 と 4.2 は 37 件）で、`status` の版への `marking` を `issue-type-not-markable` で断り、`changed` の版には印が付くこと（[shuji-bonji/s1000d-stack#30](https://github.com/shuji-bonji/s1000d-stack/issues/30)）。
   - Issue 4.0 の `001-01` に更新の理由を足すと、`knownViolations[]` が返り、Issue 4.0 の既定 BREX の照合も同じ決まりの違反を 1 件だけ返すこと。足す前は 0 件です（[shuji-bonji/s1000d-stack#31](https://github.com/shuji-bonji/s1000d-stack/issues/31)）。

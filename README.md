@@ -102,6 +102,8 @@ try {
 }
 ```
 
+Only the XSD of the same issue as the document (`S1000D_<issue>` in `xsi:noNamespaceSchemaLocation`) is used. When the document follows Issue 4.0 and only the Issue 7 XSD is present, validation is not run: `schema.state` is `schema-not-found`, and `schema.missingIssue` (for example `{ needed: '4.0', found: ['7'] }`) names the missing issue. Passing the XSD of another issue does not show that the document follows its own issue. When the issue of the document or of the XSD cannot be read and validation ran without comparing them, `schema.issueNotCompared` is set.
+
 `VerificationStatus` has no single boolean that states S1000D conformance. Even when the machine checks of XSD and BREX pass, the nonContextRules (`brex.manualChecks`) and the business rules documents that people read remain.
 
 ## Where the distribution and the CSDB are

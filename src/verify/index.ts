@@ -1,9 +1,11 @@
 export * from './types.js';
+export { S1000D_DOWNLOADS_URL, missingIssueHowTo, schemaIssueNotes } from './issue-notes.js';
 export {
   findSchemaDirs,
   locateXsd,
   readIssueFromXsd,
   type LocateXsdResult,
+  type MissingIssue,
   type FindSchemaDirsOptions,
   type SchemaDir,
 } from './schemas.js';

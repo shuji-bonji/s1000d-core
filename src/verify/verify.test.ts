@@ -8,6 +8,7 @@ import { readBrex } from '../brex/read.js';
 import { formatDmc } from '../dmc.js';
 import type { DmRef } from '../types.js';
 import { findSchemaDirs, locateXsd, readIssueFromXsd } from './schemas.js';
+import { S1000D_DOWNLOADS_URL, schemaIssueNotes } from './issue-notes.js';
 import { formatLocalIso, verifyDataModule } from './verify.js';
 
 const fx = (name: string) =>
@@ -93,9 +94,48 @@ describe('findSchemaDirs / readIssueFromXsd / locateXsd', () => {
     const miss = locateXsd('http://x/S1000D_5-0/xml_schema_flat/note.xsd', dirs);
     expect(!miss.ok && miss.reason).toBe('issue-mismatch');
   });
-  it('候補が 1 つなら版が合わなくてもそれを使う。XSD や schemaLocation が無ければ理由を返す', () => {
+  it('候補が 1 つでも、文書の版と違えば使わず、足りない版を返す（shuji-bonji/s1000d-stack#33）', () => {
     const only7 = findSchemaDirs([join(root, 'Issue 7 Package')]);
-    expect(locateXsd('http://x/S1000D_4-2/xml_schema_flat/note.xsd', only7).ok).toBe(true);
+    const miss = locateXsd('http://x/S1000D_4-2/xml_schema_flat/note.xsd', only7);
+    expect(miss.ok).toBe(false);
+    if (miss.ok) return;
+    expect(miss.reason).toBe('issue-mismatch');
+    expect(miss.missingIssue).toEqual({ needed: '4.2', found: ['7'] });
+    expect(miss.message).toContain('Issue 4.2');
+    expect(miss.message).toContain('Issue 7');
+    // 版が合えば使う。比べられたので issueNotCompared は付かない
+    const hit = locateXsd('http://x/S1000D_7/xml_schema_flat/note.xsd', only7);
+    expect(hit.ok && hit.xsdPath).toBe(
+      join(root, 'Issue 7 Package', 'xml_schema_flat', 'note.xsd'),
+    );
+    expect(hit.ok && hit.issueNotCompared).toBeUndefined();
+    // options.issue は schemaLocation の版より優先する
+    const forced = locateXsd('http://x/S1000D_7/xml_schema_flat/note.xsd', only7, { issue: '4.2' });
+    expect(!forced.ok && forced.missingIssue).toEqual({ needed: '4.2', found: ['7'] });
+    // "7" と "7.0" は同じ版として扱う
+    expect(locateXsd('http://x/S1000D_7-0/xml_schema_flat/note.xsd', only7).ok).toBe(true);
+  });
+  it('候補が複数で、どの版も文書の版と違うときも、足りない版を返す', () => {
+    const dirs = findSchemaDirs([root]);
+    const miss = locateXsd('http://x/S1000D_5-0/xml_schema_flat/note.xsd', dirs);
+    expect(!miss.ok && miss.missingIssue?.needed).toBe('5.0');
+    expect(!miss.ok && [...(miss.missingIssue?.found ?? [])].sort()).toEqual(['4.2', '7']);
+  });
+  it('候補が 1 つで版を比べられないときは、それを使い、issueNotCompared で知らせる', () => {
+    const only7 = findSchemaDirs([join(root, 'Issue 7 Package')]);
+    // 文書の版が読めない（schemaLocation がファイル名だけ）
+    const noDocIssue = locateXsd('note.xsd', only7);
+    expect(noDocIssue.ok && noDocIssue.issueNotCompared).toBe('document');
+    // XSD の版が読めない
+    const unknown = [{ ...only7[0]!, issue: undefined }];
+    const noXsdIssue = locateXsd('http://x/S1000D_4-2/xml_schema_flat/note.xsd', unknown);
+    expect(noXsdIssue.ok && noXsdIssue.issueNotCompared).toBe('schema');
+    expect(noXsdIssue.ok && noXsdIssue.issue).toBe('4.2');
+    const neither = locateXsd('note.xsd', unknown);
+    expect(neither.ok && neither.issueNotCompared).toBe('both');
+  });
+  it('XSD や schemaLocation が無ければ理由を返す', () => {
+    const only7 = findSchemaDirs([join(root, 'Issue 7 Package')]);
     const noXsd = locateXsd('http://x/S1000D_7/xml_schema_flat/proced.xsd', only7);
     expect(!noXsd.ok && noXsd.reason).toBe('xsd-not-found');
     const noLoc = locateXsd(undefined, only7);
@@ -211,8 +251,11 @@ describe('findSchemaDirs: 同じ版のフォルダーが複数あるとき', () 
     const dirs = findSchemaDirs([spec]);
     const one = locateXsd('only-here.xsd', dirs);
     expect(one.ok && one.xsdPath).toBe(join(spec, 'Z other', 'xml_schema_flat', 'only-here.xsd'));
+    expect(one.ok && one.issueNotCompared).toBe('document');
     const many = locateXsd('note.xsd', dirs);
     expect(!many.ok && many.reason).toBe('issue-mismatch');
+    // 文書の版が分からないので、足りない版は言えない
+    expect(!many.ok && many.missingIssue).toBeUndefined();
   });
 });
 
@@ -316,6 +359,45 @@ describe('verifyDataModule', () => {
     });
     expect(r.status.brex.layers).toBe(0);
     expect(r.status.brex.state).toBe('incomplete');
+  });
+  it('文書の版と違う版の XSD しか無いと、検証せずに schema-not-found と足りない版を返す（shuji-bonji/s1000d-stack#33）', async () => {
+    // 文書は Issue 4.2、置いてある XSD は Issue 7 だけ
+    const xml = fx('kenbaiki-descript.xml').replace('S1000D_7/', 'S1000D_4-2/');
+    const r = await verifyDataModule(xml, {
+      schema: { validator, schemaDirs: [join(root, 'Issue 7 Package')] },
+      now: fixedNow,
+    });
+    expect(r.status.target.issue).toBe('4.2');
+    expect(r.status.schema.state).toBe('schema-not-found');
+    expect(r.status.schema.reason).toMatch(/^issue-mismatch/);
+    expect(r.status.schema.missingIssue).toEqual({ needed: '4.2', found: ['7'] });
+    expect(r.status.schema.xsdPath).toBeUndefined();
+    expect(r.schema.errors).toEqual([]);
+    // 注記: 検証していないこと、足りない版、配布物を入手して置くまでの操作
+    const notes = schemaIssueNotes(r.status.schema, '/spec');
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toContain('NOT run');
+    expect(notes[0]).toContain('Issue 4.2');
+    expect(notes[0]).toContain(S1000D_DOWNLOADS_URL);
+    expect(notes[0]).toContain('S1000D_SPEC_DIR=/spec');
+    expect(notes[0]).toContain('list_schemas');
+  });
+  it('版を比べられないまま検証したら、issueNotCompared と注記を返す。比べられたら何も付かない', async () => {
+    const noIssue =
+      '<note xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="note.xsd"><title>t</title><year>2026</year></note>';
+    const r = await verifyDataModule(noIssue, {
+      schema: { validator, schemaDirs: [join(root, 'Issue 7 Package')] },
+      now: fixedNow,
+    });
+    expect(['valid', 'invalid']).toContain(r.status.schema.state);
+    expect(r.status.schema.issueNotCompared).toBe('document');
+    expect(schemaIssueNotes(r.status.schema)[0]).toContain('were not compared');
+    const withIssue = await verifyDataModule(
+      noIssue.replace('"note.xsd"', '"http://x/S1000D_7/xml_schema_flat/note.xsd"'),
+      { schema: { validator, schemaDirs: [join(root, 'Issue 7 Package')] }, now: fixedNow },
+    );
+    expect(withIssue.status.schema.issueNotCompared).toBeUndefined();
+    expect(schemaIssueNotes(withIssue.status.schema)).toEqual([]);
   });
   it('XSD が無いと schema-not-found、BREX は照合できる', async () => {
     const r = await verifyDataModule(fx('kenbaiki-descript.xml'), {

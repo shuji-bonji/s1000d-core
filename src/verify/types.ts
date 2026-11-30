@@ -7,13 +7,17 @@
  */
 import type { CommentCode } from '../comment/types.js';
 import type { DmCode, IssueInfo, PmCode } from '../types.js';
+import type { MissingIssue } from './schemas.js';
 
 export type SchemaState =
   /** XSD を見つけて検証し、違反が 0 */
   | 'valid'
   /** 違反が 1 つ以上 */
   | 'invalid'
-  /** XSD が見つからない（S1000D_SPEC_DIR 未設定、xml_schema_flat 無し、schemaLocation 無し、版が合わない） */
+  /**
+   * 文書の版の XSD が見つからず、検証していない（S1000D_SPEC_DIR 未設定、xml_schema_flat 無し、schemaLocation 無し、
+   * 文書の版と違う版の XSD しか無い）。版が違うときは `missingIssue` に足りない版が入る
+   */
   | 'schema-not-found'
   /** 検証を省いた */
   | 'not-run';
@@ -55,6 +59,16 @@ export interface VerificationStatus {
     validator?: string;
     /** schema-not-found / not-run の理由 */
     reason?: string;
+    /**
+     * schema-not-found の理由が版の食い違い（`issue-mismatch`）で、文書の版が読めたときだけ付く。
+     * `needed` の版の配布物（XSD）を置けば検証できる
+     */
+    missingIssue?: MissingIssue;
+    /**
+     * valid / invalid で、文書の版と XSD の版を比べられないまま検証したときだけ付く（`locateXsd` の `issueNotCompared`）。
+     * 付いているとき、使った XSD が文書の版のものかどうかは確かめられていない
+     */
+    issueNotCompared?: 'document' | 'schema' | 'both';
   };
   brex: {
     state: BrexState;

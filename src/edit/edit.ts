@@ -17,6 +17,7 @@ import { XMLSerializer } from '@xmldom/xmldom';
 import { describeLocation } from '../brex/check.js';
 import type { NodeLocation } from '../brex/types.js';
 import { ALLOWED, Writer, newDocument } from '../write/content/common.js';
+import { issueRulesFor } from '../issue-rules.js';
 import { parseSchemaLocation } from '../schema-location.js';
 import { DraftInputError } from '../write/errors.js';
 import type { DraftKind, DraftNode, DraftNodeKind } from '../write/types.js';
@@ -313,7 +314,10 @@ interface Target {
 /** 変更の印の 3 つの属性 */
 export const CHANGE_ATTRIBUTES = ['changeType', 'changeMark', 'reasonForUpdateRefIds'] as const;
 
-/** 変更の印を持てる `issueType`（BREX-S1-00036） */
+/**
+ * 変更の印を持てる `issueType`（Issue 7 の既定 BREX の BREX-S1-00036）。
+ * Issue 4.0〜4.2 では `changed`・`rinstate-changed` だけなので、版ごとの値は `issueRulesFor` で得る。
+ */
 export const MARKABLE_ISSUE_TYPES: readonly string[] = [
   'changed',
   'rinstate-changed',
@@ -576,12 +580,16 @@ export function editContent(
     const issueType = statusElement?.getAttribute('issueType') ?? null;
     if (!statusElement) {
       bad('The document has no status element (dmStatus) to add reasonForUpdate to.');
-    } else if (!issueType || !MARKABLE_ISSUE_TYPES.includes(issueType)) {
-      refuse(
-        undefined,
-        'issue-type-not-markable',
-        `issueType is ${issueType ? `"${issueType}"` : 'not written'}. Change markup is allowed only when issueType is ${MARKABLE_ISSUE_TYPES.join(', ')} (BREX-S1-00036).`,
-      );
+    } else {
+      // 変更の印を持てる issueType は、対象の S1000D の版の既定 BREX で違う（Issue 4.0〜4.2 は status を含まない）
+      const markable = issueRulesFor(documentIssue).markableIssueTypes;
+      if (!issueType || !markable.includes(issueType)) {
+        refuse(
+          undefined,
+          'issue-type-not-markable',
+          `issueType is ${issueType ? `"${issueType}"` : 'not written'}. Change markup is allowed only when issueType is ${markable.join(', ')} under the default BREX of S1000D Issue ${documentIssue ?? '7'}.`,
+        );
+      }
     }
     if (refusals.length > 0) return fail();
     reasonId = refId ?? r?.id ?? '';

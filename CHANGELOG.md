@@ -1,5 +1,28 @@
 # Changelog
 
+## 未リリース
+
+版（発行番号）まわりの直しを 2 つ入れました。どちらも、発行の操作（0.22.0）の設計のときに見つけたものです。
+
+### 修正
+
+- **同じ DMC・PMC の版を、発行番号と作業中番号の数の順で並べます**（[shuji-bonji/s1000d-stack#32](https://github.com/shuji-bonji/s1000d-stack/issues/32)）。これまでは、番号をつないだ文字列の順で比べていました。3 桁どうしなら結果は同じですが、`999` と `1000` では順が逆になり、`999` の方を新しい版として返していました。`CsdbIndex.findDataModules`・`findPublicationModules` と、`findDataModules`（`csdb.ts`）を直しました。4 桁以上の発行番号を書けるのは Issue 7 だけなので、影響するのは Issue 7 の CSDB だけです。
+- **`editContent` の `marking` が、変更の印を持てる `issueType` を、文書の S1000D の版に合わせて判定します**（[shuji-bonji/s1000d-stack#30](https://github.com/shuji-bonji/s1000d-stack/issues/30)）。これまでは、どの版でも `changed`・`status`・`rinstate-changed`・`rinstate-status` を受け付けていました。Issue 4.0〜4.2 の既定 BREX では、変更の印を持てるのは `changed`・`rinstate-changed` だけです。Issue 4.0〜4.2 の文書で、`issueType` が `status`・`rinstate-status` の版に `marking` を渡すと、`issue-type-not-markable` で断ります。Issue 7 の文書の動きは変わりません。
+
+### 追加
+
+- `issueRulesFor(specIssue)`: 対象の S1000D の版ごとの条件（変更の印を持てる `issueType`、XSD に書ける発行番号の上限、確かめた版かどうか）を返します。`releaseIssue` と `editContent` が、同じ表を使います。
+- `compareIssueInfo(a, b)`: 2 つの版の前後を、数として比べます。
+
+### 注意
+
+- `MARKABLE_ISSUE_TYPES` は、Issue 7 の値のまま残しています。版ごとの値は `issueRulesFor` で得てください。
+- `buildDataModule` の `issuePolicy` は、Issue 4.0〜4.2 を対象にしたときも、`999` の次を `1000` と書きます（その版の XSD では書けません）。直していません。
+
+### テスト
+
+- 自作のテストを 8 件足しました（`src/issue-rules.test.ts` の 6 件と、`src/revision/revision.test.ts` の 2 件）。
+
 ## 0.22.0 (2026-11-29)
 
 作業中の版を発行する操作を足しました（[shuji-bonji/s1000d-stack#29](https://github.com/shuji-bonji/s1000d-stack/issues/29)。s1000d-stack の DECISIONS の D-44、設計は `docs/design/core-release-issue.md`）。0.15.0 の `startRevision` で始めた作業中の版を、発行済みの版にできます。

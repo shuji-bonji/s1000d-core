@@ -15,7 +15,8 @@
 import { readDmCodeElement, readIssueInfo } from '../data-module.js';
 import { formatDmcFileName } from '../dmc.js';
 import { applySplices, descendantsAndSelf, signature, statusElementOf } from '../edit/edit.js';
-import { compareIssues, isIssueString, parseSchemaLocation } from '../schema-location.js';
+import { issueRulesFor } from '../issue-rules.js';
+import { compareIssues, parseSchemaLocation } from '../schema-location.js';
 import type { Document, Element, Node, XmlEngine } from '../xml/engine.js';
 import {
   rangeOfElement,
@@ -49,34 +50,6 @@ const UNSUPPORTED_ISSUE_TYPES = [
   'rinstate-revised',
   'rinstate-status',
 ];
-
-/**
- * 対象の S1000D の版ごとの条件（既定 BREX と XSD で確かめた値。設計文書の「7. Issue 4.0・4.1・4.2 との違い」）。
- * - Issue 4.0〜4.2: 変更の印を持てるのは `changed`・`rinstate-changed`。`issueNumber` は 3 桁
- * - Issue 7: `status`・`rinstate-status` も持てる（BREX-S1-00032・00036）。`issueNumber` は 3〜5 桁
- * - Issue 5.0・6 と、版を読めない文書: 確かめていない。Issue 7 の条件を使い、`notes` で知らせる
- */
-interface IssueRules {
-  markableIssueTypes: readonly string[];
-  maxIssueNumber: number;
-  /** この版の既定 BREX と XSD で確かめた条件か */
-  checked: boolean;
-}
-
-function rulesFor(specIssue: string | undefined): IssueRules {
-  if (specIssue && isIssueString(specIssue) && compareIssues(specIssue, '4.2') <= 0) {
-    return {
-      markableIssueTypes: ['changed', 'rinstate-changed'],
-      maxIssueNumber: 999,
-      checked: compareIssues(specIssue, '4.0') >= 0,
-    };
-  }
-  return {
-    markableIssueTypes: ['changed', 'rinstate-changed', 'status', 'rinstate-status'],
-    maxIssueNumber: 99999,
-    checked: specIssue === '7',
-  };
-}
 
 /** 実在する日付の YYYY-MM-DD か */
 function parseDate(value: unknown): { year: string; month: string; day: string } | undefined {
@@ -141,7 +114,7 @@ export function releaseIssue(xml: string, options: ReleaseIssueOptions): Release
     root.getAttribute('xsi:noNamespaceSchemaLocation') ??
       root.getAttribute('noNamespaceSchemaLocation'),
   ).issue;
-  const rules = rulesFor(specIssue);
+  const rules = issueRulesFor(specIssue);
   const base = { previous, ...(specIssue ? { specIssue } : {}) };
   const label = `${previousIssue.issueNumber}-${previousIssue.inWork}`;
 

@@ -365,6 +365,30 @@ describe('editContent の marking', () => {
   });
 });
 
+describe('marking と S1000D の版', () => {
+  const MAIN = '/dmodule/content/procedure/mainProcedure';
+  const edit = (xml: string) =>
+    editContent(xml, [{ op: 'remove', at: `${MAIN}/proceduralStep[1]` }], {
+      marking: { reason: { text: '手順を見直した。', updateReasonType: 'urt02' }, changeMark: '1' },
+    });
+
+  it('status の版への変更の印は、Issue 7 では付き、Issue 4.0〜4.2 では断る', () => {
+    const status = startRevision(released(), { issueType: 'status' }).xml;
+    expect(edit(status).applied).toBe(true);
+    for (const issue of ['4-0', '4-1', '4-2']) {
+      const r = edit(status.replace('S1000D_7/', `S1000D_${issue}/`));
+      expect(r.applied).toBe(false);
+      expect(r.refusals[0].reason).toBe('issue-type-not-markable');
+      expect(r.refusals[0].message).toContain(`Issue ${issue.replace('-', '.')}`);
+    }
+  });
+
+  it('changed の版への変更の印は、Issue 4.2 でも付く', () => {
+    const changed = startRevision(released(), { issueType: 'changed' }).xml;
+    expect(edit(changed.replace('S1000D_7/', 'S1000D_4-2/')).applied).toBe(true);
+  });
+});
+
 describe('addReasonForUpdate', () => {
   const status = () => startRevision(released(), { issueType: 'status' }).xml;
 

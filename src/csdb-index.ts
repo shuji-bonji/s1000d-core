@@ -9,12 +9,11 @@ import { basename } from 'node:path';
 import { DirectoryCsdbSource, type CsdbObject, type CsdbSource } from './csdb-source.js';
 import { sameDmc } from './dmc.js';
 import { samePmc } from './pmc.js';
-import type { DmCode, IssueInfo, PmCode } from './types.js';
+import { compareIssueInfo } from './issue-rules.js';
+import type { DmCode, PmCode } from './types.js';
 
 export { classifyCsdbFileName, listCsdbObjects } from './csdb-source.js';
 export type { CsdbObject, CsdbObjectKind } from './csdb-source.js';
-
-const issueKey = (i: IssueInfo | undefined) => (i ? `1-${i.issueNumber}-${i.inWork}` : '0');
 
 /** DMC・PMC・ファイル名で探せる索引 */
 export class CsdbIndex {
@@ -58,14 +57,14 @@ export class CsdbIndex {
   findDataModules(dmCode: DmCode): CsdbObject[] {
     return this.objects
       .filter((o) => o.dm && sameDmc(o.dm.dmCode, dmCode))
-      .sort((a, b) => issueKey(b.dm!.issueInfo).localeCompare(issueKey(a.dm!.issueInfo)));
+      .sort((a, b) => compareIssueInfo(b.dm!.issueInfo, a.dm!.issueInfo));
   }
 
   /** PMC に一致するパブリケーションモジュール（発行番号の大きいものが先） */
   findPublicationModules(pmCode: PmCode): CsdbObject[] {
     return this.objects
       .filter((o) => o.pm && samePmc(o.pm.pmCode, pmCode))
-      .sort((a, b) => issueKey(b.pm!.issueInfo).localeCompare(issueKey(a.pm!.issueInfo)));
+      .sort((a, b) => compareIssueInfo(b.pm!.issueInfo, a.pm!.issueInfo));
   }
 
   /** ファイル名（大文字小文字を区別しない。パスが付いていればファイル名だけを見る）で探す */

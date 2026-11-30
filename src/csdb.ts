@@ -5,6 +5,7 @@
  * `DMC-….XML` の名前で置かれたファイル」を CSDB と見なす（配布物の Bike Samples と同じ形）。
  */
 import { readdirSync, statSync } from 'node:fs';
+import { compareIssueInfo } from './issue-rules.js';
 import { join } from 'node:path';
 import { readBrex } from './brex/read.js';
 import type { BrexDocument } from './brex/types.js';
@@ -56,11 +57,9 @@ export function listDataModules(dirs: string[]): CsdbEntry[] {
  * 発行情報付きの名前（CSDB の形）を先に、同じなら発行番号が大きいものを先にする。
  */
 export function findDataModules(entries: CsdbEntry[], dmCode: DmCode): CsdbEntry[] {
-  const issueKey = (e: CsdbEntry) =>
-    e.name.issueInfo ? `1-${e.name.issueInfo.issueNumber}-${e.name.issueInfo.inWork}` : '0';
   return entries
     .filter((e) => sameDmc(e.name.dmCode, dmCode))
-    .sort((a, b) => issueKey(b).localeCompare(issueKey(a)));
+    .sort((a, b) => compareIssueInfo(b.name.issueInfo, a.name.issueInfo));
 }
 
 /** DMC に一致するファイルのうち、最も優先されるものを返す。 */

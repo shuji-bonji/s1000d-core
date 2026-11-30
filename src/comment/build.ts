@@ -390,7 +390,7 @@ export function buildComment(
   if (!isIssueString(issue))
     throw new CommentInputError(
       '/options/issue',
-      `issue must look like "7" or "4.2" (digits separated by "."), got "${String(issue)}"`,
+      `issue must look like "7", "4.2" or "4.1.A" (digits separated by ".", optionally followed by one upper-case patch letter), got "${String(issue)}"`,
     );
   if (issue !== DEFAULT_BUILD_ISSUE)
     notes.push(

@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.26.0（未公開）
+## 0.26.0 (2026-13-02)
 
-英字の付いたパッチの版（`S1000D_4-1-A`）を、元の版（`4.1`）と区別して読むようにしました（[shuji-bonji/s1000d-stack#36](https://github.com/shuji-bonji/s1000d-stack/issues/36)、D-46）。
+英字の付いたパッチの版（`S1000D_4-1-A`）を、元の版（`4.1`）と区別して読むようにしました（[shuji-bonji/s1000d-stack#36](https://github.com/shuji-bonji/s1000d-stack/issues/36)、D-46）。新しく作るときの既定の S1000D の版を、設定で決められるようにしました（[shuji-bonji/s1000d-stack#35](https://github.com/shuji-bonji/s1000d-stack/issues/35)、D-46）。
 
 > [!IMPORTANT]
 > 既存の結果が変わります。Issue 4.1 の配布物を置いた環境が対象です。
@@ -26,10 +26,13 @@
 ### 追加
 
 - **`baseIssueOfPatch(issue)`。** パッチの版から元の版を返します（`4.1.A` → `4.1`、`4.0.2` → `4.0`）。パッチでなければ `undefined` です。
+- **`resolveStackConfig` の `defaultIssue` と `defaultIssueSource`**（[#35](https://github.com/shuji-bonji/s1000d-stack/issues/35)）。新しく作るときの既定の S1000D の版です。環境変数 `S1000D_DEFAULT_ISSUE`（`DEFAULT_ISSUE_ENV`）、無ければ設定ファイルの `"defaultIssue": "4.2"` から読みます。設定ファイルには文字列で書きます。版として読めない値（`"Issue 4.2"`、数の `4.2` など）は使わず、`warnings` に書きます。環境変数の値が版として読めないときは、設定ファイルの値を使います。
+- **`resolveBuildIssue(argument, config)`。** 新しく作るときの版を、呼び出しごとの指定、設定の `defaultIssue`、組み込みの既定（`DEFAULT_BUILD_ISSUE`、Issue 7）の順で決め、`{ issue, source, note }` を返します。`source` は `argument`・`env`・`config`・`default` のどれか、`note` は、作った版と、それがどこから決まったかを書いた文です。型 `ResolvedBuildIssue`・`BuildIssueSource` を書き出しました。
+- `buildDataModule`・`buildComment` は、設定を読みません。これまでと同じく、`options.issue` を省くと Issue 7 で作ります。設定を読んで版を渡すのは、呼ぶ側（s1000d-writer-mcp）です。既にある文書の読み取り・検証・編集は、設定の版と照らしません（D-46）。
 
 ### テスト
 
-- 自作のテストを 5 件足しました（`src/schema-location.test.ts` に 4 件、`src/verify/verify.test.ts` に 1 件）。`src/issue-rules.test.ts` の 1 件に、`4.0.2` と `4.1.A` を足しました。
+- 自作のテストを 9 件足しました（`src/schema-location.test.ts` に 4 件、`src/verify/verify.test.ts` に 1 件、`src/stack-config.test.ts` に 4 件）。`src/issue-rules.test.ts` の 1 件に、`4.0.2` と `4.1.A` を足しました。
 - 配布物を使うテスト（`src/issues.spec.test.ts`）の、Issue 4.1 の XSD の版の期待値を `['4.1.A', '4.1', '4.1']` に直しました。Bike Samples の 103 件が valid であることは変わりません。
 
 ## 0.25.0 (2026-11-30)

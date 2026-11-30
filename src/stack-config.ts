@@ -1,7 +1,9 @@
 /**
  * 利用者が入手した S1000D の配布物の場所（`specDir`）と、プロジェクトの CSDB の場所（`csdbDirs`）を決める。
  *
- * 読む順番: 環境変数（`S1000D_SPEC_DIR` / `S1000D_CSDB_DIR` / `S1000D_SCHEMA_DIR`）→ 設定ファイル。
+ * 新しく作るときの既定の S1000D の版（`defaultIssue`）も、ここで決める。
+ *
+ * 読む順番: 環境変数（`S1000D_SPEC_DIR` / `S1000D_CSDB_DIR` / `S1000D_SCHEMA_DIR` / `S1000D_DEFAULT_ISSUE`）→ 設定ファイル。
  * 設定ファイルの既定の場所は `$XDG_CONFIG_HOME/s1000d-stack/config.json`（`XDG_CONFIG_HOME` が無ければ `~/.config`）。
  * `S1000D_CONFIG` で別の場所を指せる。
  *
@@ -14,10 +16,12 @@
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, isAbsolute, join, resolve } from 'node:path';
+import { DEFAULT_BUILD_ISSUE, isIssueString } from './schema-location.js';
 
 export const SPEC_DIR_ENV = 'S1000D_SPEC_DIR';
 export const CSDB_DIR_ENV = 'S1000D_CSDB_DIR';
 export const SCHEMA_DIR_ENV = 'S1000D_SCHEMA_DIR';
+export const DEFAULT_ISSUE_ENV = 'S1000D_DEFAULT_ISSUE';
 export const CONFIG_PATH_ENV = 'S1000D_CONFIG';
 
 /** 設定ファイルの中身 */
@@ -31,6 +35,12 @@ export interface StackConfigFile {
    * （パッチのフォルダーなど）を書く。配布物の中に、同じ版で中身の違う XSD が複数あるときに、どれを使うかを決める
    */
   schemaDirs?: string[] | string;
+  /**
+   * 新しく作るとき（データモジュール・パブリケーションモジュール・コメント）の既定の S1000D の版。
+   * 文字列で書く（"4.2"、"4.1.A"、"7"）。作る操作が版の指定を省いたときに使う。
+   * 既にある文書の読み取り・検証・編集には使わない（文書の版は、文書ごとに読む）
+   */
+  defaultIssue?: string;
 }
 
 /** どこから決まったか */
@@ -44,6 +54,9 @@ export interface ResolvedStackConfig {
   /** 優先して使う XSD のフォルダー（`findSchemaDirs` の `preferred` に渡す）。指定が無ければ空 */
   schemaDirs: string[];
   schemaDirsSource?: StackConfigSource;
+  /** 新しく作るときの既定の S1000D の版。指定が無いか、版として読めなければ undefined */
+  defaultIssue?: string;
+  defaultIssueSource?: StackConfigSource;
   /** 見に行った設定ファイルのパス */
   configPath: string;
   /** 設定ファイルがあったか */
@@ -164,7 +177,84 @@ export function resolveStackConfig(options: ResolveStackConfigOptions = {}): Res
       .map(fromFile);
     if (out.schemaDirs.length > 0) out.schemaDirsSource = 'config';
   }
+
+  // 新しく作るときの既定の版。版として読めない値は使わず、warnings に書く（作る側は組み込みの既定で作る）
+  let issueIgnored = false;
+  const envIssue = readEnv(env, DEFAULT_ISSUE_ENV, warnings);
+  if (envIssue !== undefined && isIssueString(envIssue)) {
+    out.defaultIssue = envIssue;
+    out.defaultIssueSource = 'env';
+  } else {
+    if (envIssue !== undefined) {
+      issueIgnored = true;
+      warnings.push(
+        `${DEFAULT_ISSUE_ENV} is "${envIssue}", which is not an S1000D issue (${ISSUE_FORM}); it is ignored.`,
+      );
+    }
+    const fileIssue: unknown = file?.defaultIssue;
+    if (typeof fileIssue === 'string' && isIssueString(fileIssue.trim())) {
+      out.defaultIssue = fileIssue.trim();
+      out.defaultIssueSource = 'config';
+    } else if (fileIssue !== undefined && fileIssue !== null && fileIssue !== '') {
+      issueIgnored = true;
+      warnings.push(
+        `"defaultIssue" in ${configPath} is ${JSON.stringify(fileIssue)}, which is not an S1000D issue (${ISSUE_FORM}${typeof fileIssue === 'number' ? '; write it as a string, in quotes' : ''}); it is ignored.`,
+      );
+    }
+  }
+  if (out.defaultIssue === undefined && issueIgnored)
+    warnings.push(
+      `New data modules are built for S1000D Issue ${DEFAULT_BUILD_ISSUE} (the built-in default) unless an issue is given for each build.`,
+    );
   return out;
+}
+
+const ISSUE_FORM = 'write it like "7", "4.2" or "4.1.A"';
+
+/** 新しく作るときの版が、どこから決まったか。`argument` は呼び出しごとの指定、`default` は組み込みの既定（Issue 7） */
+export type BuildIssueSource = 'argument' | StackConfigSource | 'default';
+
+export interface ResolvedBuildIssue {
+  /** 作る版 */
+  issue: string;
+  /** どこから決まったか */
+  source: BuildIssueSource;
+  /** 作った版と、それがどこから決まったかを書いた文（MCP の応答の注記に使う） */
+  note: string;
+}
+
+/**
+ * 新しく作るときの S1000D の版を決める。順番は、呼び出しごとの指定（`argument`）、設定（`resolveStackConfig` の
+ * `defaultIssue`）、組み込みの既定（`DEFAULT_BUILD_ISSUE`）。
+ * `argument` が版として読めるかどうかは、ここでは確かめない（作る側の `buildDataModule`・`buildComment` が入力の誤りにする）。
+ * 既にある文書の版と照らすことはしない（CSDB は、版の違うオブジェクトが同居し得る。DECISIONS D-46）。
+ */
+export function resolveBuildIssue(
+  argument: string | undefined,
+  config: Pick<ResolvedStackConfig, 'defaultIssue' | 'defaultIssueSource' | 'configPath'>,
+): ResolvedBuildIssue {
+  const how = `${DEFAULT_ISSUE_ENV} or "defaultIssue" in ${config.configPath}`;
+  if (argument !== undefined) {
+    return {
+      issue: argument,
+      source: 'argument',
+      note: `issue: built for S1000D Issue ${argument}, as given in "issue".`,
+    };
+  }
+  if (config.defaultIssue !== undefined) {
+    const source = config.defaultIssueSource ?? 'config';
+    const where = source === 'env' ? DEFAULT_ISSUE_ENV : `"defaultIssue" in ${config.configPath}`;
+    return {
+      issue: config.defaultIssue,
+      source,
+      note: `issue: built for S1000D Issue ${config.defaultIssue}, the default set by the user in ${where} ("issue" was not passed). Pass "issue" to build for another issue; do not change the setting on your own.`,
+    };
+  }
+  return {
+    issue: DEFAULT_BUILD_ISSUE,
+    source: 'default',
+    note: `issue: built for S1000D Issue ${DEFAULT_BUILD_ISSUE}, the built-in default ("issue" was not passed and no default issue is set). If the project uses another issue, pass "issue", or the user can set ${how}.`,
+  };
 }
 
 /** 配布物の場所が決まらないときに、利用者へ示す設定の方法（MCP の応答の注記に使う） */

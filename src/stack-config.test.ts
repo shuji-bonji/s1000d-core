@@ -2,7 +2,12 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { resolveStackConfig, specDirHowTo, stackConfigPath } from './stack-config.js';
+import {
+  resolveBuildIssue,
+  resolveStackConfig,
+  specDirHowTo,
+  stackConfigPath,
+} from './stack-config.js';
 
 let home: string;
 beforeAll(() => {
@@ -112,5 +117,81 @@ describe('resolveStackConfig', () => {
     expect(r.configError).toBeTruthy();
     expect(r.specDir).toBeUndefined();
     expect(specDirHowTo(r)).toContain('currently unreadable');
+  });
+});
+
+describe('defaultIssue（新しく作るときの既定の版）', () => {
+  it('設定ファイルの defaultIssue か S1000D_DEFAULT_ISSUE から読む。環境変数が優先する', () => {
+    const path = join(home, 'i1', 'config.json');
+    writeConfig(path, JSON.stringify({ defaultIssue: '4.2' }));
+    const fromFile = resolveStackConfig({ env: { S1000D_CONFIG: path }, home });
+    expect(fromFile.defaultIssue).toBe('4.2');
+    expect(fromFile.defaultIssueSource).toBe('config');
+    expect(fromFile.warnings).toEqual([]);
+    const fromEnv = resolveStackConfig({
+      env: { S1000D_CONFIG: path, S1000D_DEFAULT_ISSUE: '4.1.A' },
+      home,
+    });
+    expect(fromEnv.defaultIssue).toBe('4.1.A');
+    expect(fromEnv.defaultIssueSource).toBe('env');
+    const none = resolveStackConfig({ env: {}, home });
+    expect(none.defaultIssue).toBeUndefined();
+    expect(none.defaultIssueSource).toBeUndefined();
+    expect(none.warnings).toEqual([]);
+  });
+
+  it('版として読めない値は使わず、warnings に書く', () => {
+    const path = join(home, 'i2', 'config.json');
+    for (const bad of ['Issue 4.2', '4-2', '4.1.a', 4.2, 7, ['4.2']]) {
+      writeConfig(path, JSON.stringify({ defaultIssue: bad }));
+      const r = resolveStackConfig({ env: { S1000D_CONFIG: path }, home });
+      expect(r.defaultIssue).toBeUndefined();
+      expect(r.defaultIssueSource).toBeUndefined();
+      expect(r.warnings).toHaveLength(2);
+      expect(r.warnings[0]).toContain('"defaultIssue"');
+      expect(r.warnings[0]).toContain('it is ignored');
+      expect(r.warnings[1]).toContain('Issue 7 (the built-in default)');
+    }
+    // 数で書いたときは、文字列で書くように伝える（4.0 は数にすると 4 になり、版として区別できない）
+    writeConfig(path, JSON.stringify({ defaultIssue: 4.2 }));
+    expect(resolveStackConfig({ env: { S1000D_CONFIG: path }, home }).warnings[0]).toContain(
+      'write it as a string',
+    );
+  });
+
+  it('環境変数が版として読めなければ、設定ファイルの値を使う', () => {
+    const path = join(home, 'i3', 'config.json');
+    writeConfig(path, JSON.stringify({ defaultIssue: '4.2' }));
+    const r = resolveStackConfig({
+      env: { S1000D_CONFIG: path, S1000D_DEFAULT_ISSUE: 'four' },
+      home,
+    });
+    expect(r.defaultIssue).toBe('4.2');
+    expect(r.defaultIssueSource).toBe('config');
+    expect(r.warnings).toHaveLength(1);
+    expect(r.warnings[0]).toContain('S1000D_DEFAULT_ISSUE is "four"');
+    // 置き換えられずに渡ってきた ${VAR} も同じ
+    const unexpanded = resolveStackConfig({
+      env: { S1000D_CONFIG: path, S1000D_DEFAULT_ISSUE: '${S1000D_DEFAULT_ISSUE}' },
+      home,
+    });
+    expect(unexpanded.defaultIssue).toBe('4.2');
+  });
+});
+
+describe('resolveBuildIssue', () => {
+  const configPath = '/c/config.json';
+  it('引数、設定、組み込みの既定の順で決め、どこから決まったかを返す', () => {
+    const set = { defaultIssue: '4.2', defaultIssueSource: 'config' as const, configPath };
+    expect(resolveBuildIssue('4.1', set)).toMatchObject({ issue: '4.1', source: 'argument' });
+    const fromConfig = resolveBuildIssue(undefined, set);
+    expect(fromConfig).toMatchObject({ issue: '4.2', source: 'config' });
+    expect(fromConfig.note).toContain('"defaultIssue" in /c/config.json');
+    const fromEnv = resolveBuildIssue(undefined, { ...set, defaultIssueSource: 'env' });
+    expect(fromEnv).toMatchObject({ issue: '4.2', source: 'env' });
+    expect(fromEnv.note).toContain('S1000D_DEFAULT_ISSUE');
+    const builtIn = resolveBuildIssue(undefined, { configPath });
+    expect(builtIn).toMatchObject({ issue: '7', source: 'default' });
+    expect(builtIn.note).toContain('built-in default');
   });
 });

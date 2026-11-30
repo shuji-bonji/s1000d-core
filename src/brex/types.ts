@@ -88,6 +88,11 @@ export interface SnsDescription {
 export interface BrexDocument {
   dmCode: DmCode;
   issueInfo?: IssueInfo;
+  /**
+   * この BREX のデータモジュール自身が従う S1000D の版（`xsi:noNamespaceSchemaLocation` の `S1000D_<版>`）。
+   * 読めなければ付かない。既定 BREX では、その既定 BREX がどの版の決まりを書いたものかを表す
+   */
+  specIssue?: string;
   /** 題名（techName / infoName） */
   title?: string;
   /** この BREX が従う上位の BREX。既定 BREX は自分自身を指す */
@@ -167,6 +172,28 @@ export interface BrexCheckReport {
   layers: BrexLayerReport[];
   /** 連鎖の中で見つからなかった BREX */
   unresolved: DmRef[];
-  /** どの層にも違反が無く、評価できなかったルールも無いとき true */
+  /**
+   * 照合した層の中に、S1000D の既定 BREX があるか（`extraLayers` で渡したものを含む）。
+   * false のとき、既定 BREX の決まりには照合していない（連鎖が自作の BREX で終わった、途中で見つからなかった、
+   * 版が違うので照合しなかった、のどれか）
+   */
+  defaultBrexReached: boolean;
+  /**
+   * 連鎖の中の既定 BREX の版が、文書の版と違ったので、その層に照合しなかったときだけ付く
+   * （shuji-bonji/s1000d-stack#34）。パッチを外した元の版で比べる
+   */
+  issueMismatch?: BrexIssueMismatch;
+  /** どの層にも違反が無く、評価できなかったルールも照合しなかった層も無いとき true */
   passed: boolean;
+}
+
+/** 文書の版と違う版の既定 BREX に連鎖がつながっていたこと */
+export interface BrexIssueMismatch {
+  /** 文書の版（`xsi:noNamespaceSchemaLocation` の `S1000D_<版>`） */
+  documentIssue: string;
+  /** 連鎖の中の既定 BREX の版（その既定 BREX 自身の `S1000D_<版>`） */
+  brexIssue: string;
+  /** その既定 BREX */
+  dmCode: DmCode;
+  issueInfo?: IssueInfo;
 }

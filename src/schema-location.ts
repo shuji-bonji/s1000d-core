@@ -109,3 +109,15 @@ export function baseIssueOfPatch(issue: string): string | undefined {
   if (patch) return numbers.join('.');
   return numbers.length >= 3 ? numbers.slice(0, 2).join('.') : undefined;
 }
+
+/**
+ * 2 つの版が、パッチを外した元の版で同じか（"4.1" と "4.1.A"、"4.0" と "4.0.2"、"4.0.1" と "4.0.2" は同じ。
+ * "4.1" と "4.2" は違う）。既定 BREX の版と文書の版を比べるのに使う: 既定 BREX のデータモジュールは、
+ * パッチの版を宣言していることがあり（Issue 4.0 の配布物には `S1000D_4-0` を宣言する既定 BREX が無く、
+ * Issue 4.1 の最新の既定 BREX は `S1000D_4-1-A` を宣言する）、パッチの単位では文書と一致しない。
+ * 版の書き方として読めないものは、文字列が同じときだけ同じ。
+ */
+export function sameBaseIssue(a: string, b: string): boolean {
+  if (!isIssueString(a) || !isIssueString(b)) return a === b;
+  return compareIssues(baseIssueOfPatch(a) ?? a, baseIssueOfPatch(b) ?? b) === 0;
+}

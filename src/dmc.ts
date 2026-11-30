@@ -154,3 +154,23 @@ export const BREX_INFO_CODE = '022';
 export function isBrexDmc(dmc: DmCode): boolean {
   return dmc.infoCode === BREX_INFO_CODE && dmc.itemLocationCode === 'D';
 }
+
+/**
+ * 既定 BREX の DMC か。
+ * 仕様書は `S1000D-Y-04-10-0301-00A-022A-D` と定める（Chap 4.10.3）。システム差異コード（Y）は版ごとに変わり、
+ * 仕様書本文・配布ファイル・データ辞書の見本で食い違うため、この桁は見ない。
+ */
+export function isDefaultBrexDmc(dmc: DmCode): boolean {
+  return (
+    dmc.modelIdentCode === 'S1000D' &&
+    dmc.systemCode === '04' &&
+    dmc.subSystemCode === '1' &&
+    dmc.subSubSystemCode === '0' &&
+    dmc.assyCode === '0301' &&
+    dmc.disassyCode === '00' &&
+    dmc.disassyCodeVariant === 'A' &&
+    isBrexDmc(dmc) &&
+    dmc.infoCodeVariant === 'A' &&
+    dmc.itemLocationCode === 'D'
+  );
+}

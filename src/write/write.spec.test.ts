@@ -73,7 +73,7 @@ describe.skipIf(!enabled || !existsSync(specDir))(
 
     it('brexDmRef は配布物の既定 BREX を指す', () => {
       for (const { result } of results) {
-        expect(result.notes.join('\n')).toMatch(/the default BREX found at/);
+        expect(result.notes.join('\n')).toMatch(/the default BREX of S1000D Issue 7 found at/);
         expect(result.xml).toContain(
           `infoCode="${found!.brex.dmCode.infoCode}" infoCodeVariant="A" itemLocationCode="D"/>`,
         );

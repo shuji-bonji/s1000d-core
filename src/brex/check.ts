@@ -16,6 +16,7 @@
 import type { Document, Element, Node, XmlEngine } from '../xml/engine.js';
 import { defaultXmlEngine } from '../xml/xmldom-fontoxpath.js';
 import { readDataModuleInfo } from '../data-module.js';
+import { isDefaultBrexDmc } from '../dmc.js';
 import { parseSchemaLocation } from '../schema-location.js';
 import type {
   BrexCheckReport,
@@ -286,6 +287,7 @@ export function checkAgainstBrexLayers(
     },
     layers: reports,
     unresolved: [],
+    defaultBrexReached: layers.some((b) => isDefaultBrexDmc(b.dmCode)),
     passed: reports.every((r) => r.violations.length === 0 && r.skipped.length === 0),
   };
 }

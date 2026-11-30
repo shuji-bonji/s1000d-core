@@ -11,32 +11,15 @@
  */
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createDirectoryBrexResolver, listDataModules } from '../csdb.js';
-import { isBrexDmc, parseDmc, sameDmc } from '../dmc.js';
+import { isDefaultBrexDmc, parseDmc, sameDmc } from '../dmc.js';
+import { compareIssues, isIssueString, sameBaseIssue } from '../schema-location.js';
 import type { DmCode } from '../types.js';
 import type { XmlEngine } from '../xml/engine.js';
 import { defaultXmlEngine } from '../xml/xmldom-fontoxpath.js';
 import { readBrex } from './read.js';
 import type { BrexDocument } from './types.js';
 
-/**
- * 既定 BREX の DMC か。
- * 仕様書は `S1000D-Y-04-10-0301-00A-022A-D` と定める（Chap 4.10.3）。システム差異コード（Y）は版ごとに変わり、
- * 仕様書本文・配布ファイル・データ辞書の見本で食い違うため、この桁は見ない。
- */
-export function isDefaultBrexDmc(dmc: DmCode): boolean {
-  return (
-    dmc.modelIdentCode === 'S1000D' &&
-    dmc.systemCode === '04' &&
-    dmc.subSystemCode === '1' &&
-    dmc.subSubSystemCode === '0' &&
-    dmc.assyCode === '0301' &&
-    dmc.disassyCode === '00' &&
-    dmc.disassyCodeVariant === 'A' &&
-    isBrexDmc(dmc) &&
-    dmc.infoCodeVariant === 'A' &&
-    dmc.itemLocationCode === 'D'
-  );
-}
+export { isDefaultBrexDmc };
 
 export interface FoundBrex {
   path: string;
@@ -53,6 +36,53 @@ function issueOrder(brex: BrexDocument): number {
   return n * 100 + w;
 }
 
+export interface FindDefaultBrexOptions {
+  /**
+   * 対象の文書の S1000D の版（"7"、"4.2"、"4.1.A"）。渡すと、その版の既定 BREX だけを返す（shuji-bonji/s1000d-stack#34）。
+   * 版は、既定 BREX のデータモジュール自身の `S1000D_<版>`（`BrexDocument.specIssue`）と、パッチを外した元の版で比べる。
+   * 版の違う既定 BREX しか無ければ undefined。版を読めない既定 BREX は、版の合うものが無いときだけ返す。
+   * 省くと、版を見ない（これまでと同じ）
+   */
+  issue?: string;
+}
+
+/**
+ * フォルダー群の中の既定 BREX を、すべて読んで返す（見つかった順）。
+ * 版の違う配布物を並べて置いたフォルダーでは、版ごとの既定 BREX が入る。同じ DMC の発行番号違いも、すべて入る。
+ * `FoundBrex.brex.specIssue` が、その既定 BREX の S1000D の版。
+ */
+export function findDefaultBrexes(
+  dirs: string[],
+  engine: XmlEngine = defaultXmlEngine,
+): FoundBrex[] {
+  return readDefaultBrexes(dirs, engine).map(({ path, brex }) => ({ path, brex }));
+}
+
+/** 中身の DMC がファイル名と一致し、自分自身を参照しているか（既定 BREX の性質。データ辞書の見本は当てはまらない） */
+function isProper(f: FoundBrex & { fileDmc: DmCode }): boolean {
+  return (
+    sameDmc(f.brex.dmCode, f.fileDmc) &&
+    f.brex.brexDmRef !== undefined &&
+    sameDmc(f.brex.brexDmRef.dmCode, f.brex.dmCode)
+  );
+}
+
+/** `findDefaultBrexes` の中身。ファイル名の DMC（中身の DMC と食い違うことがある）も返す */
+function readDefaultBrexes(dirs: string[], engine: XmlEngine): (FoundBrex & { fileDmc: DmCode })[] {
+  const out: (FoundBrex & { fileDmc: DmCode })[] = [];
+  for (const e of listDataModules(dirs)) {
+    if (!isDefaultBrexDmc(e.name.dmCode) || e.name.issueInfo === undefined) continue;
+    let r;
+    try {
+      r = readBrex(readFileSync(e.path, 'utf8'), engine);
+    } catch {
+      continue;
+    }
+    if (r.ok) out.push({ path: e.path, brex: r.value, fileDmc: e.name.dmCode });
+  }
+  return out;
+}
+
 /**
  * フォルダー群の中から既定 BREX を探す。無ければ undefined。
  *
@@ -63,38 +93,50 @@ function issueOrder(brex: BrexDocument): number {
  * 同じ DMC の既定 BREX が、版を変えて複数あることがある（Issue 4.2 の配布物は、元の `001-00` と
  * Patch 4.2.B の `002-00` を持つ）。そのときは、発行番号（同じなら作業中の番号）がいちばん大きいものを返す。
  * `brexDmRef` をたどる側（`createBrexResolver`）が使う版と、そろえるためである。
- * DMC の違う既定 BREX（版の違う配布物を並べて置いたとき）の間では比べず、先に見つかった DMC のものを返す。
+ *
+ * DMC の違う既定 BREX（S1000D の版の違う配布物を並べて置いたとき）の間では、`options.issue` を渡せば、
+ * その版の既定 BREX を選ぶ。渡さなければ比べず、先に見つかった DMC のものを返す（文書の版が決まっているときは、
+ * 必ず渡す。渡さないと、Issue 7 の文書に Issue 4.0 の既定 BREX を返すことがある）。
  */
 export function findDefaultBrex(
   dirs: string[],
   engine: XmlEngine = defaultXmlEngine,
+  options: FindDefaultBrexOptions = {},
 ): FoundBrex | undefined {
-  const entries = listDataModules(dirs).filter(
-    (e) => isDefaultBrexDmc(e.name.dmCode) && e.name.issueInfo !== undefined,
-  );
+  let all = readDefaultBrexes(dirs, engine);
+  const wanted = options.issue;
+  if (wanted !== undefined) {
+    const matching = all.filter(
+      (f) => f.brex.specIssue !== undefined && sameBaseIssue(f.brex.specIssue, wanted),
+    );
+    // 版の合うものが無ければ、版を読めないものだけを候補に残す（版の違うと分かっているものは返さない）
+    all = matching.length > 0 ? matching : all.filter((f) => f.brex.specIssue === undefined);
+    // 元の版が同じ既定 BREX が、DMC を変えて複数あるとき（Issue 4.0 の Patch 4.0.1 と Patch 4.0.2）は、
+    // 文書の版と同じ版を宣言したものがある DMC を先にする。データ辞書の見本（ファイル名と中身の DMC が違う）は、
+    // この判断に使わない
+    const exact = all.find(
+      (f) =>
+        isProper(f) &&
+        f.brex.specIssue !== undefined &&
+        isIssueString(f.brex.specIssue) &&
+        isIssueString(wanted) &&
+        compareIssues(f.brex.specIssue, wanted) === 0,
+    );
+    if (exact) all = all.filter((f) => !isProper(f) || sameDmc(f.brex.dmCode, exact.brex.dmCode));
+  }
   let best: FoundBrex | undefined;
   let fallback: FoundBrex | undefined;
-  for (const e of entries) {
-    let r;
-    try {
-      r = readBrex(readFileSync(e.path, 'utf8'), engine);
-    } catch {
-      continue;
-    }
-    if (!r.ok) continue;
-    const consistent = sameDmc(r.value.dmCode, e.name.dmCode);
-    const selfRef =
-      r.value.brexDmRef !== undefined && sameDmc(r.value.brexDmRef.dmCode, r.value.dmCode);
-    if (consistent && selfRef) {
-      if (!best) best = { path: e.path, brex: r.value };
+  for (const f of all) {
+    if (isProper(f)) {
+      if (!best) best = { path: f.path, brex: f.brex };
       else if (
-        sameDmc(best.brex.dmCode, r.value.dmCode) &&
-        issueOrder(r.value) > issueOrder(best.brex)
+        sameDmc(best.brex.dmCode, f.brex.dmCode) &&
+        issueOrder(f.brex) > issueOrder(best.brex)
       )
-        best = { path: e.path, brex: r.value };
+        best = { path: f.path, brex: f.brex };
       continue;
     }
-    fallback ??= { path: e.path, brex: r.value };
+    fallback ??= { path: f.path, brex: f.brex };
   }
   return best ?? fallback;
 }

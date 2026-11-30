@@ -18,6 +18,7 @@
  */
 import { DOMImplementation, XMLSerializer } from '@xmldom/xmldom';
 import { findDefaultBrex } from '../brex/locate.js';
+import { otherDefaultBrexIssues } from '../write/build.js';
 import {
   DEFAULT_BUILD_ISSUE,
   buildSchemaLocation,
@@ -521,16 +522,21 @@ export function buildComment(
     brexRef = asRef(options.defaultBrex);
     notes.push('brexDmRef: the default BREX given in options.defaultBrex.');
   } else {
-    const found = options.specDirs ? findDefaultBrex(options.specDirs) : undefined;
+    // 作る版の既定 BREX だけを使う（#34）
+    const found = options.specDirs
+      ? findDefaultBrex(options.specDirs, undefined, { issue })
+      : undefined;
     if (found) {
       brexRef = { dmCode: found.brex.dmCode, issueInfo: found.brex.issueInfo };
-      notes.push(`brexDmRef: the default BREX found at ${found.path}.`);
+      notes.push(
+        `brexDmRef: the default BREX ${found.brex.specIssue ? `of S1000D Issue ${found.brex.specIssue} ` : '(its S1000D issue could not be read) '}found at ${found.path}.`,
+      );
     }
   }
   if (!brexRef && !withoutBrex) {
     throw new CommentInputError(
       '/brexDmRef',
-      'is required by comment.xsd: give brexDmRef, options.defaultBrex, or options.specDirs where the default BREX can be found',
+      `is required by comment.xsd: give brexDmRef, options.defaultBrex, or options.specDirs where the default BREX of S1000D Issue ${issue} can be found${otherDefaultBrexIssues(options.specDirs, issue)}`,
     );
   }
   if (brexRef?.issueInfo) checkIssueInfo(brexRef.issueInfo, '/brexDmRef/issueInfo');

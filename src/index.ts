@@ -25,6 +25,7 @@ export {
   compareIssues,
   isIssueString,
   parseSchemaLocation,
+  sameBaseIssue,
   type SchemaLocationInfo,
 } from './schema-location.js';
 export {

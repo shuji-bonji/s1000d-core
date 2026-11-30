@@ -16,7 +16,7 @@
  * - 入力の形の誤りは `DraftInputError`。XSD・BREX の検証はここではしない（呼び出し側が verifyDataModule に通す）
  */
 import { XMLSerializer } from '@xmldom/xmldom';
-import { findDefaultBrex } from '../brex/locate.js';
+import { findDefaultBrex, findDefaultBrexes } from '../brex/locate.js';
 import type { CsdbIndex } from '../csdb-index.js';
 import { formatDmc, formatDmcFileName } from '../dmc.js';
 import { formatPmc } from '../pmc.js';
@@ -421,13 +421,18 @@ export function buildDataModule(
     brexRef = options.defaultBrexRef;
     notes.push('brexDmRef: the default BREX given in options.defaultBrexRef.');
   } else {
-    const found = options.specDirs ? findDefaultBrex(options.specDirs) : undefined;
+    // 作る版の既定 BREX だけを使う。版の違う既定 BREX を参照させると、その文書は別の版の決まりで照合される（#34）
+    const found = options.specDirs
+      ? findDefaultBrex(options.specDirs, undefined, { issue })
+      : undefined;
     if (found) {
       brexRef = { dmCode: found.brex.dmCode, issueInfo: found.brex.issueInfo };
-      notes.push(`brexDmRef: the default BREX found at ${found.path}.`);
+      notes.push(
+        `brexDmRef: the default BREX ${found.brex.specIssue ? `of S1000D Issue ${found.brex.specIssue} ` : '(its S1000D issue could not be read) '}found at ${found.path}.`,
+      );
     } else {
       notes.push(
-        'brexDmRef: not given in the input or allocation, and the default BREX was not found; the brexDmRef element was omitted (the schema requires it).',
+        `brexDmRef: not given in the input or allocation, and the default BREX of S1000D Issue ${issue} was not found${otherDefaultBrexIssues(options.specDirs, issue)}; the brexDmRef element was omitted (the schema requires it).`,
       );
     }
   }
@@ -604,4 +609,20 @@ export function buildDataModule(
     icnNext,
     notes,
   };
+}
+
+/**
+ * 作る版の既定 BREX が見つからなかったときに、見つかった別の版の既定 BREX を知らせる文（無ければ空）。
+ * 別の版の既定 BREX は、代わりには使わない
+ */
+export function otherDefaultBrexIssues(specDirs: string[] | undefined, issue: string): string {
+  if (!specDirs) return '';
+  const issues = [
+    ...new Set(
+      findDefaultBrexes(specDirs).flatMap((f) => (f.brex.specIssue ? [f.brex.specIssue] : [])),
+    ),
+  ];
+  return issues.length === 0
+    ? ''
+    : ` (a default BREX of Issue ${issues.join(', ')} is present, but it holds the rules of that issue and is not used for a document of Issue ${issue}; put the Default BREX of the Issue ${issue} distribution under the spec folder, or give brexDmRef)`;
 }

@@ -2,6 +2,7 @@
  * BREX データモジュールの XML を BrexDocument に読み取る。
  */
 import { readDmCodeElement, readDmRef } from '../data-module.js';
+import { parseSchemaLocation } from '../schema-location.js';
 import type { ParseResult } from '../types.js';
 import type { Document, Element, Node, XmlEngine } from '../xml/engine.js';
 import { defaultXmlEngine } from '../xml/xmldom-fontoxpath.js';
@@ -149,6 +150,8 @@ export function readBrexDocument(
     contextRules: [],
     nonContextRules: [],
   };
+  const specIssue = parseSchemaLocation(attr(root, 'xsi:noNamespaceSchemaLocation')).issue;
+  if (specIssue) doc.specIssue = specIssue;
   if (issueEl) {
     const issueNumber = attr(issueEl, 'issueNumber');
     if (issueNumber) doc.issueInfo = { issueNumber, inWork: attr(issueEl, 'inWork') ?? '00' };

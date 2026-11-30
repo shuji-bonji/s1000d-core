@@ -81,6 +81,19 @@ export interface VerificationStatus {
     /** XPath を評価できなかったルールの数 */
     skippedRules: number;
     reason?: string;
+    /**
+     * 照合した層の中に、S1000D の既定 BREX があるか。照合を行ったとき（`not-run` 以外）に付く。
+     * false のとき、既定 BREX の決まりには照合していない。`passed` は、照合した層に違反が無いことだけを表す
+     */
+    defaultBrexReached?: boolean;
+    /**
+     * 連鎖の中の既定 BREX の版が、文書の版と違ったので、その層に照合しなかったときだけ付く
+     * （shuji-bonji/s1000d-stack#34）。`needed` は文書の版、`found` は連鎖がつながっていた既定 BREX の版。
+     * 違反がほかに無ければ、`state` は `incomplete` になる
+     */
+    missingIssue?: MissingIssue;
+    /** `missingIssue` があるとき、連鎖がつながっていた既定 BREX の DMC */
+    mismatchedDefaultBrex?: string;
   };
   references: {
     /** `unresolvedCount` が 1 以上なら `unresolved`。仕様書への dmRef だけが見つからないときは `resolved` */

@@ -305,7 +305,7 @@ describe('buildDataModule: brexDmRef・版・日付の決め方', () => {
   it('既定 BREX が無いときは brexDmRef を省いて notes に書く', () => {
     const r = buildDataModule(F.descriptDraft(), allocation);
     expect(readDataModuleInfo(r.xml).identAndStatus?.brexDmRef).toBeUndefined();
-    expect(r.notes.join('\n')).toMatch(/default BREX was not found/);
+    expect(r.notes.join('\n')).toMatch(/default BREX of S1000D Issue 7 was not found/);
   });
 
   it('issueDate を省くと今日の日付（now で固定できる）を使い、notes に書く', () => {

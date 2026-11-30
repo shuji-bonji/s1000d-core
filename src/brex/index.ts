@@ -22,14 +22,17 @@ export {
   resolveBrexChain,
   type BrexChain,
   type BrexResolver,
+  type ResolveBrexChainOptions,
 } from './chain.js';
 export { lookupSns, type SnsLookupResult } from './sns.js';
 export {
   BrexLocateError,
   findDefaultBrex,
+  findDefaultBrexes,
   isDefaultBrexDmc,
   locateBrex,
   type BrexLocateReason,
+  type FindDefaultBrexOptions,
   type FoundBrex,
   type LocateBrexOptions,
   type LocatedBrex,

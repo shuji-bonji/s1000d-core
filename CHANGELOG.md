@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.27.0 (2026-12-01)
+
+既定 BREX を、文書の S1000D の版に合わせて扱うようにしました（[shuji-bonji/s1000d-stack#34](https://github.com/shuji-bonji/s1000d-stack/issues/34)、D-47）。既定 BREX は、その版の仕様書の決まりを書いたもので、版ごとに DMC が違います（システム差異コード）。
+
+> [!IMPORTANT]
+> 既存の結果が変わります。
+>
+> - **新しく作る文書の `brexDmRef`。** S1000D の版の違う配布物を並べて置いたフォルダーを `specDirs` に渡すと、これまでは、作る版にかかわらず、先に見つかった既定 BREX を `brexDmRef` に書いていました（Issue 4.0・4.1・4.2・7 を並べたフォルダーでは、Issue 7 の文書に Issue 4.0 の既定 BREX `S1000D-A-…`）。これからは、作る版の既定 BREX を書きます（Issue 7 の文書には `S1000D-J-…`）。作る版の既定 BREX が無ければ、別の版のものを代わりにせず、`brexDmRef` を省きます（`buildComment` は入力の誤りにします）。
+> - **別の版の既定 BREX を名指しした文書の照合。** 文書か、連鎖の中の BREX が、文書と違う版の既定 BREX を `brexDmRef` で指しているとき、その既定 BREX には照合しません。`verifyDataModule` の `brex.state` は、これまでの `passed`（または `violations`）ではなく `incomplete` になり、`brex.missingIssue` が付きます。
+> - `VerificationStatus.brex` に `defaultBrexReached` が増えます。
+>
+> 配布物を 1 つの版だけ置き、その版の文書を扱う環境では、`brexDmRef` と照合の結果は変わりません。
+
+### 変更
+
+- **`buildDataModule`・`buildComment` は、作る版の既定 BREX を探します。** `findDefaultBrex` に作る版を渡します。`notes` の文は、`brexDmRef: the default BREX of S1000D Issue 7 found at …` のように、既定 BREX の版を書きます。見つからないときの文には、見つかった別の版と、それを使わない理由を書きます。
+- **`resolveBrexChain`・`checkAgainstBrexChain` は、連鎖の中の既定 BREX の版が文書の版と違うとき、その層を照合しません。** 文書の版は `xsi:noNamespaceSchemaLocation`、既定 BREX の版は、その BREX のデータモジュール自身の `xsi:noNamespaceSchemaLocation` から読みます。版は、パッチを外した元の版で比べます（下の `sameBaseIssue`）。Issue 4.0 の配布物には `S1000D_4-0` を宣言する既定 BREX が無く、Issue 4.1 の最新の既定 BREX は `S1000D_4-1-A` を宣言しているためです。
+  - 比べるのは既定 BREX（`isDefaultBrexDmc`）だけです。プロジェクトの BREX が、文書と違う版のスキーマで書かれていても、照合します。BREX のデータモジュール自身の版は、CSDB のオブジェクトの版の 1 つで、文書と違ってよいためです（D-46）。
+  - 既定 BREX の版が読めないときは、比べずに照合します。
+  - `extraLayers` で渡した層は、呼ぶ側が名指しした層なので、版を比べずに照合します。
+- **`verifyDataModule` は、上の場合に `brex.state` を `incomplete` にします**（ほかの層に違反があれば `violations`）。`brex.reason` は `issue-mismatch: …` です。照合した層が 0 でも、`not-run` にはしません。
+- `isDefaultBrexDmc` を `src/dmc.ts` に移しました。`brex/index.js` からの書き出しは、これまでどおりです。
+
+### 追加
+
+- **`findDefaultBrex(dirs, engine?, { issue })`。** `issue` を渡すと、その版の既定 BREX だけを返します。版の違う既定 BREX しか無ければ `undefined` です。元の版が同じ既定 BREX が DMC を変えて複数あるとき（Issue 4.0 の Patch 4.0.1 の `A` と Patch 4.0.2 の `D`）は、文書と同じ版を宣言したものがある DMC を先にします。版を読めない既定 BREX は、版の合うものが無いときだけ返します。`issue` を省くと、これまでと同じです。
+- **`findDefaultBrexes(dirs, engine?)`。** フォルダー群の中の既定 BREX を、すべて返します。
+- **`BrexDocument.specIssue`。** BREX のデータモジュール自身が宣言する S1000D の版です（`readBrex` が読みます）。
+- **`BrexCheckReport`・`BrexChain` の `defaultBrexReached` と `issueMismatch`。** `defaultBrexReached` は、照合した層の中に既定 BREX があるか。`issueMismatch`（`{ documentIssue, brexIssue, dmCode, issueInfo? }`）は、版の違う既定 BREX に照合しなかったときだけ付きます。そのとき `passed` は `false` です。
+- **`VerificationStatus.brex` の `defaultBrexReached`・`missingIssue`・`mismatchedDefaultBrex`。** `missingIssue` は `{ needed: "4.2", found: ["7"] }` の形で、`needed` は文書の版、`found` は連鎖がつながっていた既定 BREX の版です（XSD の `schema.missingIssue` と同じ形）。`defaultBrexReached` は、照合を行ったとき（`not-run` 以外）に付きます。連鎖が、自分自身を参照する自作の BREX で終わったときは `false` で、`state` は `passed` のままです。
+- **`brexIssueNotes(brex)`。** 上の 2 つの場合（版の違う既定 BREX に照合しなかった、連鎖が既定 BREX に届かなかった）に、MCP サーバーが `_notes` に入れる文を作ります。
+- **`sameBaseIssue(a, b)`。** 2 つの版が、パッチを外した元の版で同じかを返します（`4.1` と `4.1.A`、`4.0.1` と `4.0.2` は同じ）。
+- 型 `BrexIssueMismatch`・`FindDefaultBrexOptions`・`ResolveBrexChainOptions` を書き出しました。
+
+### 行っていないこと
+
+- `brexDmRef` の発行番号は、これまでどおり見ません。BREX は DMC だけで探し、発行番号のいちばん大きいものを使います。
+- BREX の `incomplete` は、書き込みを止めません（s1000d-writer-mcp の書き込みの条件は XSD の結果です）。
+
+### テスト
+
+- 自作のテストを 18 件足しました（`src/brex/chain-issue.test.ts` に 13 件、`src/brex/locate.test.ts` に 4 件、`src/schema-location.test.ts` に 1 件）。`src/write/build.test.ts` と `src/write/write.spec.test.ts` の、`notes` の文の期待値を 1 か所ずつ直しました。
+- 配布物を使うテストを 2 件足しました（`src/issues.spec.test.ts`）。Issue 4.0・4.1・4.2・7 を並べたフォルダーで、Issue 7・4.2・4.1・4.1.A・4.0・4.0.2 の文書の `brexDmRef` が、それぞれの版の既定 BREX（`J`・`F`・`E`・`E`・`A`・`D`）を指すことを確かめます。
+
 ## 0.26.0 (2026-12-01)
 
 英字の付いたパッチの版（`S1000D_4-1-A`）を、元の版（`4.1`）と区別して読むようにしました（[shuji-bonji/s1000d-stack#36](https://github.com/shuji-bonji/s1000d-stack/issues/36)、D-46）。新しく作るときの既定の S1000D の版を、設定で決められるようにしました（[shuji-bonji/s1000d-stack#35](https://github.com/shuji-bonji/s1000d-stack/issues/35)、D-46）。

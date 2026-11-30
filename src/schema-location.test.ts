@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_BUILD_ISSUE,
   baseIssueOfPatch,
+  sameBaseIssue,
   buildSchemaLocation,
   compareIssues,
   isIssueString,
@@ -119,5 +120,25 @@ describe('baseIssueOfPatch', () => {
     expect(baseIssueOfPatch('4.0.2')).toBe('4.0');
     expect(baseIssueOfPatch('6.A')).toBe('6');
     for (const issue of ['4.1', '4.0', '7', 'x']) expect(baseIssueOfPatch(issue)).toBeUndefined();
+  });
+});
+
+describe('sameBaseIssue', () => {
+  it('パッチを外した元の版で比べる', () => {
+    for (const [a, b] of [
+      ['4.1', '4.1.A'],
+      ['4.0', '4.0.2'],
+      ['4.0.1', '4.0.2'],
+      ['7', '7.0'],
+      ['6', '6.A'],
+    ])
+      expect(sameBaseIssue(a!, b!)).toBe(true);
+    for (const [a, b] of [
+      ['4.1', '4.2'],
+      ['4.0.2', '4.1.A'],
+      ['4.2', '7'],
+      ['x', '7'],
+    ])
+      expect(sameBaseIssue(a!, b!)).toBe(false);
   });
 });

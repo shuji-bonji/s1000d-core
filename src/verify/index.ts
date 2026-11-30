@@ -1,5 +1,10 @@
 export * from './types.js';
-export { S1000D_DOWNLOADS_URL, missingIssueHowTo, schemaIssueNotes } from './issue-notes.js';
+export {
+  S1000D_DOWNLOADS_URL,
+  brexIssueNotes,
+  missingIssueHowTo,
+  schemaIssueNotes,
+} from './issue-notes.js';
 export {
   findSchemaDirs,
   locateXsd,

@@ -199,13 +199,17 @@ export async function verifyDataModule(
     const manualChecks = brexReport.layers.reduce((n, l) => n + l.manualChecks.length, 0);
     // 照合した層が 0 で、見つからなかった BREX も無いとき（brexDmRef が無く、extraLayers も無い）は、
     // 何にも照合していないので passed とは言わず、not-run にする（brexDmRef があって見つからないときは incomplete）
-    const noLayerChecked = brexReport.layers.length === 0 && brexReport.unresolved.length === 0;
+    // 版の違う既定 BREX に照合しなかったとき（issueMismatch）は、連鎖はあったので not-run ではなく incomplete
+    const noLayerChecked =
+      brexReport.layers.length === 0 &&
+      brexReport.unresolved.length === 0 &&
+      brexReport.issueMismatch === undefined;
     status.brex = {
       state: noLayerChecked
         ? 'not-run'
         : violationCount > 0
           ? 'violations'
-          : brexReport.unresolved.length > 0 || skippedRules > 0
+          : brexReport.unresolved.length > 0 || skippedRules > 0 || brexReport.issueMismatch
             ? 'incomplete'
             : 'passed',
       layers: brexReport.layers.length,
@@ -215,6 +219,16 @@ export async function verifyDataModule(
       skippedRules,
       ...(noLayerChecked
         ? { reason: 'no brexDmRef in the document and no BREX layer was given' }
+        : { defaultBrexReached: brexReport.defaultBrexReached }),
+      ...(brexReport.issueMismatch
+        ? {
+            reason: `issue-mismatch: The document follows S1000D Issue ${brexReport.issueMismatch.documentIssue}, but its BREX chain leads to the default BREX of Issue ${brexReport.issueMismatch.brexIssue} (${formatDmc(brexReport.issueMismatch.dmCode)}). That layer was not checked: the default BREX of another issue cannot tell whether the document follows the rules of Issue ${brexReport.issueMismatch.documentIssue}.`,
+            missingIssue: {
+              needed: brexReport.issueMismatch.documentIssue,
+              found: [brexReport.issueMismatch.brexIssue],
+            },
+            mismatchedDefaultBrex: formatDmc(brexReport.issueMismatch.dmCode),
+          }
         : {}),
     };
   } else {

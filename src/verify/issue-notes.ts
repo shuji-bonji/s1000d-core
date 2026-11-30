@@ -70,3 +70,29 @@ export function schemaIssueNotes(schema: VerificationStatus['schema'], specDir?:
   }
   return [];
 }
+
+/**
+ * `VerificationStatus.brex` から、既定 BREX にかかわる注記を作る（shuji-bonji/s1000d-stack#34）。当てはまらなければ空。
+ * - 連鎖の中の既定 BREX の版が文書の版と違い、その層に照合していない（`missingIssue`）
+ * - 連鎖が既定 BREX に届かずに終わり、既定 BREX の決まりには照合していない（`defaultBrexReached` が false）
+ * 見つからない BREX があるとき（`unresolved`）は、そちらの知らせで足りるので、2 つ目は書かない
+ */
+export function brexIssueNotes(brex: VerificationStatus['brex']): string[] {
+  if (brex.missingIssue) {
+    const { needed, found } = brex.missingIssue;
+    return [
+      `BREX: the default BREX layer was NOT checked. The document follows S1000D Issue ${needed}, but its BREX chain leads to the default BREX of Issue ${found.join(', ')}${brex.mismatchedDefaultBrex ? ` (${brex.mismatchedDefaultBrex})` : ''}. A default BREX holds the rules of its own issue, so it is not used for a document of another issue; this is not a pass. The brexDmRef of the document, or of a BREX in its chain, names the default BREX of another issue. Tell the user which default BREX the chain leads to and which issue the document follows. Which BREX a document follows is the project's decision: do not change a brexDmRef on your own.`,
+    ];
+  }
+  if (
+    brex.defaultBrexReached === false &&
+    brex.unresolved.length === 0 &&
+    brex.layers > 0 &&
+    (brex.state === 'passed' || brex.state === 'violations' || brex.state === 'incomplete')
+  ) {
+    return [
+      `BREX: the BREX chain of this document does not reach an S1000D default BREX (the last BREX refers to itself or to no BREX). The ${brex.layers} layer(s) in the chain were checked; the rules of the S1000D default BREX were not. "${brex.state}" covers only the layers checked. Tell the user that the default BREX was not part of the check.`,
+    ];
+  }
+  return [];
+}

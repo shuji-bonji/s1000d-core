@@ -19,7 +19,10 @@ import { measureTextCoverage } from './__fixtures__/text-coverage.js';
 import { findDefaultBrex } from './brex/index.js';
 import { readContentFromXml } from './content/index.js';
 import type { ContentNode } from './content/types.js';
+import { createBrexResolver } from './csdb.js';
+import { CsdbIndex } from './csdb-index.js';
 import { readDataModuleInfo } from './data-module.js';
+import { formatDmc } from './dmc.js';
 import { findSchemaDirs, verifyDataModule } from './verify/index.js';
 import { buildComment } from './comment/build.js';
 import { buildDataModule } from './write/build.js';
@@ -393,4 +396,59 @@ describe.skipIf(!enabled)('内容を管理する機関（Issue 7 の controlAuth
       ['controlAuthority-005'],
     ]);
   });
+});
+
+describe.skipIf(!enabled)('版の違う配布物を並べて置いたフォルダー（#34）', () => {
+  const dirs = ['issue-4.0', 'issue-4.1', 'issue-4.2', 'issue-7'].map((d) => join(specRoot, d));
+  it.skipIf(!dirs.every((d) => existsSync(d)))(
+    '新しく作る文書の brexDmRef は、作る版の既定 BREX を指し、その既定 BREX に照合される',
+    async () => {
+      // 版を見ないと、先に見つかる Issue 4.0 の既定 BREX（A）が返る
+      expect(basename(findDefaultBrex([specRoot])?.path ?? '')).toContain(
+        'DMC-S1000D-A-04-10-0301',
+      );
+      const expected: [string, string][] = [
+        ['7', 'S1000D-J-04-10-0301-00A-022A-D'],
+        ['4.2', 'S1000D-F-04-10-0301-00A-022A-D'],
+        ['4.1', 'S1000D-E-04-10-0301-00A-022A-D'],
+        ['4.1.A', 'S1000D-E-04-10-0301-00A-022A-D'],
+        ['4.0', 'S1000D-A-04-10-0301-00A-022A-D'],
+        ['4.0.2', 'S1000D-D-04-10-0301-00A-022A-D'],
+      ];
+      const resolver = createBrexResolver(CsdbIndex.fromDirs([specRoot]));
+      for (const [issue, dmc] of expected) {
+        const found = findDefaultBrex([specRoot], undefined, { issue });
+        expect(found && formatDmc(found.brex.dmCode), `Issue ${issue}`).toBe(dmc);
+        const built = buildDataModule(F.descriptDraft(), F.kenbaikiAllocation(), {
+          specDirs: [specRoot],
+          issue,
+        });
+        const ref = readDataModuleInfo(built.xml).identAndStatus?.brexDmRef;
+        expect(ref && formatDmc(ref.dmCode), `Issue ${issue}`).toBe(dmc);
+        const v = await verifyDataModule(built.xml, { brex: { resolver } });
+        expect(v.status.brex.defaultBrexReached, `Issue ${issue}`).toBe(true);
+        expect(v.status.brex.missingIssue, `Issue ${issue}`).toBeUndefined();
+        expect(v.status.brex.layers, `Issue ${issue}`).toBe(1);
+      }
+    },
+    120_000,
+  );
+
+  it.skipIf(!dirs.every((d) => existsSync(d)))(
+    '別の版の既定 BREX を名指しした文書は、その層に照合せず、incomplete になる',
+    async () => {
+      const j = findDefaultBrex([specRoot], undefined, { issue: '7' });
+      const built = buildDataModule(F.descriptDraft(), F.kenbaikiAllocation(), {
+        issue: '4.2',
+        defaultBrexRef: { dmCode: j!.brex.dmCode },
+      });
+      const v = await verifyDataModule(built.xml, {
+        brex: { resolver: createBrexResolver(CsdbIndex.fromDirs([specRoot])) },
+      });
+      expect(v.status.brex.state).toBe('incomplete');
+      expect(v.status.brex.layers).toBe(0);
+      expect(v.status.brex.missingIssue).toEqual({ needed: '4.2', found: ['7'] });
+    },
+    120_000,
+  );
 });

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.26.0 (2026-13-02)
+## 0.26.0 (2026-12-01)
 
 英字の付いたパッチの版（`S1000D_4-1-A`）を、元の版（`4.1`）と区別して読むようにしました（[shuji-bonji/s1000d-stack#36](https://github.com/shuji-bonji/s1000d-stack/issues/36)、D-46）。新しく作るときの既定の S1000D の版を、設定で決められるようにしました（[shuji-bonji/s1000d-stack#35](https://github.com/shuji-bonji/s1000d-stack/issues/35)、D-46）。
 

@@ -3,6 +3,7 @@
  * 設計: s1000d-stack の docs/design/core-structural-edit.md、DECISIONS D-31。
  */
 import type { NodeLocation } from '../brex/types.js';
+import type { KnownViolation } from '../issue-rules.js';
 import type { XsdIndex } from '../fix/xsd-index.js';
 import type { BuildContentContext } from '../write/content/index.js';
 import type { DraftNode } from '../write/types.js';
@@ -173,5 +174,7 @@ export interface EditContentResult {
     updateReasonType?: string;
     updateHighlight?: '0' | '1';
   };
+  /** 断らずに行った編集の結果が、対象の S1000D の版の決まりに違反すると分かっているもの（無ければ項目が無い） */
+  knownViolations?: KnownViolation[];
   notes: string[];
 }

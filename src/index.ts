@@ -87,5 +87,5 @@ export {
   type StackConfigFile,
   type StackConfigSource,
 } from './stack-config.js';
-export { compareIssueInfo, issueRulesFor } from './issue-rules.js';
-export type { IssueRules } from './issue-rules.js';
+export { compareIssueInfo, issueRulesFor, reasonForUpdateOnIssue001 } from './issue-rules.js';
+export type { IssueRules, KnownViolation } from './issue-rules.js';

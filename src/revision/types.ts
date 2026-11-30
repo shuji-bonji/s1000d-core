@@ -3,6 +3,7 @@
  * 設計: s1000d-stack の docs/design/core-revision.md、DECISIONS D-33。
  */
 import type { NodeLocation } from '../brex/types.js';
+import type { KnownViolation } from '../issue-rules.js';
 import type { IssueInfo } from '../types.js';
 import type { XmlEngine } from '../xml/engine.js';
 
@@ -129,6 +130,8 @@ export interface AddReasonForUpdateResult {
   refusals: AddReasonRefusal[];
   /** 足した `reasonForUpdate` */
   reasonForUpdate?: { id: string; updateReasonType: string; updateHighlight?: '0' | '1' };
+  /** 断らずに足した結果が、対象の S1000D の版の決まりに違反すると分かっているもの（無ければ項目が無い） */
+  knownViolations?: KnownViolation[];
   notes: string[];
 }
 
@@ -227,5 +230,7 @@ export interface ReleaseIssueResult {
   specIssue?: string;
   /** 発行済みの版のファイル名（DM のときだけ。作業中の版のファイルは変えずに、この名前で書く） */
   fileName?: string;
+  /** 断らずに発行した結果が、対象の S1000D の版の決まりに違反すると分かっているもの（無ければ項目が無い） */
+  knownViolations?: KnownViolation[];
   notes: string[];
 }

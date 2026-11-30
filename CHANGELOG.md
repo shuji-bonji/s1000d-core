@@ -2,7 +2,7 @@
 
 ## 未リリース
 
-版（発行番号）まわりの直しを 2 つ入れました。どちらも、発行の操作（0.22.0）の設計のときに見つけたものです。
+版（発行番号）まわりの直しを 3 つ入れました。どれも、発行の操作（0.22.0）の設計のときに見つけたものです。
 
 ### 修正
 
@@ -11,6 +11,11 @@
 
 ### 追加
 
+- **結果の `knownViolations[]`。** 断らずに行った操作の結果が、対象の S1000D の版の決まりに違反すると分かっているときに、`notes` の文とは別に返します（[shuji-bonji/s1000d-stack#31](https://github.com/shuji-bonji/s1000d-stack/issues/31)）。項目は `code`・`specIssue`・`rule`・`message` です。同じ文を `notes` にも入れ、文の先頭を `VIOLATION` にしています。いま返すのは 1 種類（`reason-for-update-on-issue-001`）です。
+  - Issue 4.0 系（4.0・4.0.1・4.0.2）は、発行番号が `001` のデータモジュールに `reasonForUpdate` を置くことを、作業中の版でも認めていません（仕様書の Chap 3.9.5.2.1.1 Para 2.1 と、既定 BREX）。`001-00` を直した `001-01` に変更の印を付けるには理由が要るので、**断らずに足し、違反であることを返します**（`editContent` の `marking.reason`、`addReasonForUpdate`）。違反は、`002-00` として発行すると無くなります。
+  - Issue 4.1 は、`001-00`（発行済みの版）だけを違反にします。`reasonForUpdate` を持つ `000-NN` を `001-00` として発行したとき（`releaseIssue`）に、Issue 4.0 系と 4.1 で返します。
+  - Issue 4.2 以降には、この決まりがありません。
+- `reasonForUpdateOnIssue001(specIssue, issueInfo)`: 上の判定だけを行う関数です。
 - `issueRulesFor(specIssue)`: 対象の S1000D の版ごとの条件（変更の印を持てる `issueType`、XSD に書ける発行番号の上限、確かめた版かどうか）を返します。`releaseIssue` と `editContent` が、同じ表を使います。
 - `compareIssueInfo(a, b)`: 2 つの版の前後を、数として比べます。
 
@@ -21,7 +26,7 @@
 
 ### テスト
 
-- 自作のテストを 8 件足しました（`src/issue-rules.test.ts` の 6 件と、`src/revision/revision.test.ts` の 2 件）。
+- 自作のテストを 15 件足しました（`src/issue-rules.test.ts` の 9 件、`src/revision/revision.test.ts` の 5 件、`src/revision/release.test.ts` の 1 件）。
 
 ## 0.22.0 (2026-11-29)
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CsdbIndex } from './csdb-index.js';
 import type { CsdbObject } from './csdb-source.js';
 import { parseDmcFileName } from './dmc.js';
-import { compareIssueInfo, issueRulesFor } from './issue-rules.js';
+import { compareIssueInfo, issueRulesFor, reasonForUpdateOnIssue001 } from './issue-rules.js';
 
 describe('compareIssueInfo', () => {
   const i = (issueNumber: string, inWork = '00') => ({ issueNumber, inWork });
@@ -71,5 +71,35 @@ describe('issueRulesFor', () => {
       expect(r.checked).toBe(false);
     }
     expect(issueRulesFor('3.0').checked).toBe(false);
+  });
+});
+
+describe('reasonForUpdateOnIssue001', () => {
+  const i = (issueNumber: string, inWork: string) => ({ issueNumber, inWork });
+
+  it('Issue 4.0 系は、発行番号 001 なら作業中の版でも違反', () => {
+    for (const issue of ['4.0', '4.0.1', '4.0.2']) {
+      for (const inWork of ['00', '01', '07']) {
+        const v = reasonForUpdateOnIssue001(issue, i('001', inWork));
+        expect(v?.code).toBe('reason-for-update-on-issue-001');
+        expect(v?.specIssue).toBe(issue);
+        expect(v?.message).toMatch(/^VIOLATION of S1000D Issue 4\.0/);
+        expect(v?.message).toContain(`001-${inWork}`);
+      }
+      expect(reasonForUpdateOnIssue001(issue, i('002', '01'))).toBeUndefined();
+      expect(reasonForUpdateOnIssue001(issue, i('000', '01'))).toBeUndefined();
+    }
+  });
+
+  it('Issue 4.1 は、001-00 だけが違反', () => {
+    expect(reasonForUpdateOnIssue001('4.1', i('001', '00'))?.message).toMatch(/Issue 4\.1/);
+    expect(reasonForUpdateOnIssue001('4.1', i('001', '01'))).toBeUndefined();
+  });
+
+  it('Issue 4.2 以降と、版を読めないときは、違反にしない', () => {
+    for (const issue of ['4.2', '5.0', '6', '7', undefined, '3.0']) {
+      expect(reasonForUpdateOnIssue001(issue, i('001', '01'))).toBeUndefined();
+      expect(reasonForUpdateOnIssue001(issue, i('001', '00'))).toBeUndefined();
+    }
   });
 });

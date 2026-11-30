@@ -18,6 +18,9 @@ import {
   signature,
   statusElementOf,
 } from '../edit/edit.js';
+import { readIssueInfo } from '../data-module.js';
+import { reasonForUpdateOnIssue001 } from '../issue-rules.js';
+import { parseSchemaLocation } from '../schema-location.js';
 import type { Document, Element, Node, XmlEngine } from '../xml/engine.js';
 import { rangesMatchDocument, scanElementRanges } from '../xml/ranges.js';
 import { defaultXmlEngine } from '../xml/xmldom-fontoxpath.js';
@@ -150,6 +153,11 @@ export function addReasonForUpdate(
       `No change markup refers to "${id}" yet. To mark later edits with this reason, pass marking.reasonRefId "${id}" to editContent.`,
     );
   }
+  const violation = reasonForUpdateOnIssue001(
+    parseSchemaLocation(root.getAttribute('xsi:noNamespaceSchemaLocation')).issue,
+    isElement(issueInfo) ? readIssueInfo(issueInfo) : undefined,
+  );
+  if (violation) notes.push(violation.message);
   return {
     added: true,
     xml: out,
@@ -159,6 +167,7 @@ export function addReasonForUpdate(
       updateReasonType: reason.updateReasonType,
       ...(reason.updateHighlight !== undefined ? { updateHighlight: reason.updateHighlight } : {}),
     },
+    ...(violation ? { knownViolations: [violation] } : {}),
     notes,
   };
 }

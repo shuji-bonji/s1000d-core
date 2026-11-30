@@ -15,7 +15,7 @@
 import { readDmCodeElement, readIssueInfo } from '../data-module.js';
 import { formatDmcFileName } from '../dmc.js';
 import { applySplices, descendantsAndSelf, signature, statusElementOf } from '../edit/edit.js';
-import { issueRulesFor } from '../issue-rules.js';
+import { issueRulesFor, reasonForUpdateOnIssue001 } from '../issue-rules.js';
 import { compareIssues, parseSchemaLocation } from '../schema-location.js';
 import type { Document, Element, Node, XmlEngine } from '../xml/engine.js';
 import {
@@ -327,6 +327,13 @@ export function releaseIssue(xml: string, options: ReleaseIssueOptions): Release
     );
   }
 
+  // Issue 4.0 系・4.1 では、発行番号 001 の発行済みの版に reasonForUpdate があると、その版の決まりに違反する。断らずに知らせる（#31）
+  const violation =
+    root.nodeName === 'dmodule' && reasonCount > 0
+      ? reasonForUpdateOnIssue001(specIssue, issueInfo)
+      : undefined;
+  if (violation) notes.push(violation.message);
+
   let fileName: string | undefined;
   if (root.nodeName === 'dmodule') {
     const dmCodeEl = engine.selectNodes(
@@ -362,6 +369,7 @@ export function releaseIssue(xml: string, options: ReleaseIssueOptions): Release
     issueDate: `${date.year}-${date.month}-${date.day}`,
     ...(qualityAssurance.length > 0 ? { qualityAssurance } : {}),
     ...(fileName ? { fileName } : {}),
+    ...(violation ? { knownViolations: [violation] } : {}),
     notes,
   };
 }

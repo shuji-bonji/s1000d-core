@@ -389,6 +389,48 @@ describe('marking と S1000D の版', () => {
   });
 });
 
+describe('発行番号 001 の版の reasonForUpdate（Issue 4.0 系）', () => {
+  const MAIN = '/dmodule/content/procedure/mainProcedure';
+  const inWork001 = (issue: string) =>
+    startRevision(released({ issue: '001', issueType: 'new' }), {
+      issueType: 'changed',
+    }).xml.replace('S1000D_7/', `S1000D_${issue}/`);
+  const reason = { text: '手順を見直した。', updateReasonType: 'urt02' };
+
+  it('Issue 4.0 では、足したうえで、違反であることを knownViolations と notes に書く', () => {
+    const added = addReasonForUpdate(inWork001('4-0'), reason);
+    expect(added.added).toBe(true);
+    expect(added.knownViolations?.map((v) => v.code)).toEqual(['reason-for-update-on-issue-001']);
+    expect(added.notes.some((n) => n.startsWith('VIOLATION of S1000D Issue 4.0'))).toBe(true);
+
+    const edited = editContent(
+      inWork001('4-0-1'),
+      [{ op: 'remove', at: `${MAIN}/proceduralStep[1]` }],
+      { marking: { reason, changeMark: '1' } },
+    );
+    expect(edited.applied).toBe(true);
+    expect(edited.knownViolations?.[0].specIssue).toBe('4.0.1');
+    expect(edited.notes.some((n) => n.startsWith('VIOLATION of S1000D Issue 4.0.1'))).toBe(true);
+  });
+
+  it('Issue 4.1・4.2・7 の作業中の版では、違反にしない', () => {
+    for (const issue of ['4-1', '4-2', '7']) {
+      const added = addReasonForUpdate(inWork001(issue), reason);
+      expect(added.added).toBe(true);
+      expect(added.knownViolations).toBeUndefined();
+      expect(added.notes.join('\n')).not.toMatch(/VIOLATION/);
+    }
+  });
+
+  it('発行番号が 002 以降なら、Issue 4.0 でも違反にしない', () => {
+    const xml = startRevision(released(), { issueType: 'changed' }).xml.replace(
+      'S1000D_7/',
+      'S1000D_4-0/',
+    );
+    expect(addReasonForUpdate(xml, reason).knownViolations).toBeUndefined();
+  });
+});
+
 describe('addReasonForUpdate', () => {
   const status = () => startRevision(released(), { issueType: 'status' }).xml;
 

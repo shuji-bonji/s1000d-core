@@ -318,6 +318,25 @@ describe('releaseIssue', () => {
     ]);
   });
 
+  it('reasonForUpdate を持つ 000-NN を 001-00 として発行すると、Issue 4.0・4.1 では違反であることを知らせる', () => {
+    const opts = { issueDate: '2026-11-29', qualityAssurance: 'keep' } as const;
+    const base = { issue: '000', issueType: 'new', marks: false } as const;
+    for (const spec of ['4-0', '4-1']) {
+      const r = releaseIssue(inWork({ ...base, spec }), opts);
+      expect(r.released).toBe(true);
+      expect(r.issueInfo).toEqual({ issueNumber: '001', inWork: '00' });
+      expect(r.knownViolations?.map((v) => v.code)).toEqual(['reason-for-update-on-issue-001']);
+      expect(r.notes.some((n) => n.startsWith('VIOLATION'))).toBe(true);
+    }
+    for (const spec of ['4-2', '7']) {
+      expect(releaseIssue(inWork({ ...base, spec }), opts).knownViolations).toBeUndefined();
+    }
+    // 理由が無ければ、どの版でも違反にしない
+    expect(
+      releaseIssue(inWork({ ...base, spec: '4-0', reason: false }), opts).knownViolations,
+    ).toBeUndefined();
+  });
+
   it('確かめていない版（Issue 5.0・6）では、使った条件を notes で知らせる', () => {
     const opts = { issueDate: '2026-11-29', qualityAssurance: 'keep' } as const;
     const r = releaseIssue(inWork({ spec: '6' }), opts);

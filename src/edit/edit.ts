@@ -17,7 +17,8 @@ import { XMLSerializer } from '@xmldom/xmldom';
 import { describeLocation } from '../brex/check.js';
 import type { NodeLocation } from '../brex/types.js';
 import { ALLOWED, Writer, newDocument } from '../write/content/common.js';
-import { issueRulesFor } from '../issue-rules.js';
+import { readIssueInfo } from '../data-module.js';
+import { issueRulesFor, reasonForUpdateOnIssue001 } from '../issue-rules.js';
 import { parseSchemaLocation } from '../schema-location.js';
 import { DraftInputError } from '../write/errors.js';
 import type { DraftKind, DraftNode, DraftNodeKind } from '../write/types.js';
@@ -1018,11 +1019,21 @@ export function editContent(
     );
     return fail();
   }
+  // Issue 4.0 系では、発行番号 001 の版に reasonForUpdate を足すと、その版の決まりに違反する。断らずに知らせる（#31）
+  const violation =
+    newReason && reasonElement
+      ? reasonForUpdateOnIssue001(
+          documentIssue,
+          isElement(issueInfo) ? readIssueInfo(issueInfo) : undefined,
+        )
+      : undefined;
+  if (violation) notes.push(violation.message);
   return {
     applied: true,
     xml: out,
     refusals,
     changes,
+    ...(violation ? { knownViolations: [violation] } : {}),
     ...(newReason && reasonElement
       ? {
           reasonForUpdate: {

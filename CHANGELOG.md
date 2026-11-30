@@ -1,5 +1,13 @@
 # Changelog
 
+## 未リリース
+
+### テスト
+
+- Issue 4.0・4.1・4.2 の配布物を使うテストを 4 件足しました（`src/revision/issue-4x.spec.test.ts`。`S1000D_SPEC_ROOT` から読みます）。動きは変わりません。
+  - 手順を持つ DMC（Issue 4.0 は 32 件、4.1 と 4.2 は 37 件）で、`status` の版への `marking` を `issue-type-not-markable` で断り、`changed` の版には印が付くこと（[shuji-bonji/s1000d-stack#30](https://github.com/shuji-bonji/s1000d-stack/issues/30)）。
+  - Issue 4.0 の `001-01` に更新の理由を足すと、`knownViolations[]` が返り、Issue 4.0 の既定 BREX の照合も同じ決まりの違反を 1 件だけ返すこと。足す前は 0 件です（[shuji-bonji/s1000d-stack#31](https://github.com/shuji-bonji/s1000d-stack/issues/31)）。
+
 ## 0.23.0 (2026-11-30)
 
 版（発行番号）まわりの直しを 3 つ入れました。どれも、発行の操作（0.22.0）の設計のときに見つけたものです。

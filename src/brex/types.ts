@@ -147,9 +147,31 @@ export interface SkippedRule {
   error: string;
 }
 
+/**
+ * `brexDmRef` が指した発行番号と、照合に使った BREX の発行番号の関係（shuji-bonji/s1000d-stack#37）。
+ * 発行番号は、S1000D の版（Issue）ではなく、BREX のデータモジュール自身の版（`issueInfo`）
+ */
+export interface BrexIssueSelection {
+  /** `brexDmRef` に書かれていた発行情報。書かれていなければ付かない */
+  requested?: IssueInfo;
+  /** 照合に使った BREX の発行情報（その BREX 自身の `issueInfo`） */
+  used?: IssueInfo;
+  /** `requested` の版の BREX が見つからず、別の版（発行番号のいちばん大きいもの）を使ったときだけ true */
+  requestedNotFound?: true;
+  /** `used` より発行番号の大きい版が同じ CSDB にあるとき、その中でいちばん大きいもの */
+  newerIssue?: IssueInfo;
+  /** `used` が作業中の版（`inWork` が `00` でない）のときだけ true */
+  inWork?: true;
+}
+
 /** BREX 1 層に対する照合結果 */
 export interface BrexLayerReport {
   brex: { dmCode: DmCode; issueInfo?: IssueInfo; title?: string };
+  /**
+   * この層の BREX を、`brexDmRef` からどの発行番号で選んだか。連鎖をたどって選んだ層に付く
+   * （`extraLayers` で渡した層と、`checkAgainstBrexLayer` を直接呼んだ結果には付かない）
+   */
+  selection?: BrexIssueSelection;
   /** 対象 DM のスキーマに当てはまり、評価したルールの数 */
   evaluatedRules: number;
   violations: BrexViolation[];

@@ -78,6 +78,39 @@ export function schemaIssueNotes(schema: VerificationStatus['schema'], specDir?:
  * 見つからない BREX があるとき（`unresolved`）は、そちらの知らせで足りるので、2 つ目は書かない
  */
 export function brexIssueNotes(brex: VerificationStatus['brex']): string[] {
+  return [...defaultBrexNotes(brex), ...brexLayerIssueNotes(brex)];
+}
+
+/**
+ * `VerificationStatus.brex.layerIssues` から、BREX の発行番号にかかわる注記を作る（shuji-bonji/s1000d-stack#37）。
+ * 当てはまる層ごとに 1 つ。当てはまらなければ空。
+ * - `brexDmRef` が指した版が無く、別の版で照合した（`requestedNotFound`）
+ * - 照合に使った版より新しい版が CSDB にある（`newerIssue`）
+ * - 作業中の版の BREX で照合した（`inWork`）
+ */
+function brexLayerIssueNotes(brex: VerificationStatus['brex']): string[] {
+  const notes: string[] = [];
+  for (const l of brex.layerIssues ?? []) {
+    const used = l.used ?? '(unknown issue)';
+    if (l.requestedNotFound) {
+      notes.push(
+        `BREX: the brexDmRef names issue ${l.requested} of ${l.brex}, but that issue was not found. Issue ${used} was used instead, so "${brex.state}" is the result against issue ${used}, not against the issue the document names. Tell the user which issue was named and which was used. Do not change the brexDmRef on your own.`,
+      );
+    } else if (l.newerIssue) {
+      notes.push(
+        `BREX: ${l.brex} was checked at issue ${used}${l.requested ? ', the issue named by the brexDmRef' : ''}. A newer issue (${l.newerIssue}) of this BREX is also in the CSDB and was NOT used. "${brex.state}" does not show that the document follows the rules of the newer issue. Tell the user; whether the brexDmRef should name the newer issue is the project's decision.`,
+      );
+    }
+    if (l.inWork) {
+      notes.push(
+        `BREX: ${l.brex} was checked at issue ${used}, which is an in-work issue (inWork is not "00"). Its rules are not released and can still change. Tell the user that the check used an in-work BREX.`,
+      );
+    }
+  }
+  return notes;
+}
+
+function defaultBrexNotes(brex: VerificationStatus['brex']): string[] {
   if (brex.missingIssue) {
     const { needed, found } = brex.missingIssue;
     return [

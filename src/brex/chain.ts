@@ -8,20 +8,38 @@
 import { formatDmc, isDefaultBrexDmc, sameDmc } from '../dmc.js';
 import { readBrexDmRefOf, readDataModuleInfo, readNonDmIdent } from '../data-module.js';
 import { parseSchemaLocation, sameBaseIssue } from '../schema-location.js';
-import type { DmRef } from '../types.js';
+import { compareIssueInfo } from '../issue-rules.js';
+import type { DmCode, DmRef, IssueInfo } from '../types.js';
 import type { XmlEngine } from '../xml/engine.js';
 import { defaultXmlEngine } from '../xml/xmldom-fontoxpath.js';
 import { checkAgainstBrexLayer } from './check.js';
-import type { BrexCheckReport, BrexDocument, BrexIssueMismatch } from './types.js';
+import type {
+  BrexCheckReport,
+  BrexDocument,
+  BrexIssueMismatch,
+  BrexIssueSelection,
+} from './types.js';
 
-/** DMC から BREX を探して返す。見つからなければ undefined。 */
-export type BrexResolver = (
+/**
+ * 参照（`brexDmRef` の `dmRef`）から BREX を探して返す。見つからなければ undefined。
+ * `ref.issueInfo` があるときは、その発行番号の BREX を返し、無ければほかの版（発行番号のいちばん大きいもの）を返す。
+ * どの版を返したかは、返した BREX の `issueInfo` で分かる
+ */
+export type BrexResolver = ((
   ref: DmRef,
-) => BrexDocument | undefined | Promise<BrexDocument | undefined>;
+) => BrexDocument | undefined | Promise<BrexDocument | undefined>) & {
+  /**
+   * その DMC の BREX として置かれている版の一覧（順は問わない）。
+   * あれば、連鎖をたどる側が「照合に使った版より新しい版がある」ことを知らせるのに使う。無ければ知らせない
+   */
+  availableIssues?: (dmCode: DmCode) => IssueInfo[] | Promise<IssueInfo[]>;
+};
 
 export interface BrexChain {
   /** 対象に近い層から順に並ぶ */
   layers: BrexDocument[];
+  /** `layers` と同じ並びで、各層を `brexDmRef` からどの発行番号で選んだか */
+  selections: BrexIssueSelection[];
   /** 見つからなかった参照 */
   unresolved: DmRef[];
   /** `layers` の中に、S1000D の既定 BREX があるか */
@@ -42,7 +60,8 @@ export interface ResolveBrexChainOptions {
 const MAX_DEPTH = 16;
 
 /**
- * 最初の参照から連鎖をたどる。
+ * 最初の参照から連鎖をたどる。参照に発行番号（`issueInfo`）があれば、解決器はその版の BREX を返す。
+ * その版が無ければほかの版を返すので、連鎖は止めずに `selections[].requestedNotFound` で知らせる（#37）。
  * 自己参照（既定 BREX）、既に訪れた BREX（循環）、解決できない参照、文書と版の違う既定 BREX のいずれかで止まる。
  */
 export async function resolveBrexChain(
@@ -51,6 +70,7 @@ export async function resolveBrexChain(
   options: ResolveBrexChainOptions = {},
 ): Promise<BrexChain> {
   const layers: BrexDocument[] = [];
+  const selections: BrexIssueSelection[] = [];
   const unresolved: DmRef[] = [];
   let issueMismatch: BrexIssueMismatch | undefined;
   const visited = new Set<string>();
@@ -83,16 +103,49 @@ export async function resolveBrexChain(
       break;
     }
     layers.push(brex);
+    selections.push(await selectionOf(ref, brex, resolve));
     const next = brex.brexDmRef;
     if (!next || sameDmc(next.dmCode, brex.dmCode) || sameDmc(next.dmCode, ref.dmCode)) break; // 終端
     ref = next;
   }
   return {
     layers,
+    selections,
     unresolved,
     defaultBrexReached: layers.some((l) => isDefaultBrexDmc(l.dmCode)),
     ...(issueMismatch ? { issueMismatch } : {}),
   };
+}
+
+/**
+ * 参照が指した発行番号と、解決器が返した BREX の発行番号を比べる（#37）。
+ * 発行番号は数として比べる（`004` と `4` は同じ）。
+ */
+async function selectionOf(
+  ref: DmRef,
+  brex: BrexDocument,
+  resolve: BrexResolver,
+): Promise<BrexIssueSelection> {
+  const used = brex.issueInfo;
+  const out: BrexIssueSelection = {};
+  if (ref.issueInfo) out.requested = ref.issueInfo;
+  if (used) out.used = used;
+  if (ref.issueInfo && (!used || compareIssueInfo(ref.issueInfo, used) !== 0)) {
+    out.requestedNotFound = true;
+  }
+  if (used) {
+    const n = Number(used.inWork);
+    if (Number.isNaN(n) ? used.inWork !== '00' : n !== 0) out.inWork = true;
+    if (resolve.availableIssues) {
+      let newest: IssueInfo | undefined;
+      for (const i of await resolve.availableIssues(brex.dmCode)) {
+        if (compareIssueInfo(i, used) > 0 && (!newest || compareIssueInfo(i, newest) > 0))
+          newest = i;
+      }
+      if (newest) out.newerIssue = newest;
+    }
+  }
+  return out;
 }
 
 /**
@@ -115,9 +168,11 @@ export async function checkAgainstBrexChain(
   });
   const layers = [...chain.layers, ...(options.extraLayers ?? [])];
   const nonDm = readNonDmIdent(parsed.document, engine);
-  const reports = layers.map((b) =>
-    checkAgainstBrexLayer(parsed.document, b, info.schemaLocation, engine),
-  );
+  const reports = layers.map((b, i) => {
+    const report = checkAgainstBrexLayer(parsed.document, b, info.schemaLocation, engine);
+    const selection = chain.selections[i]; // extraLayers の分には無い
+    return selection ? { ...report, selection } : report;
+  });
   return {
     target: {
       dmCode: info.identAndStatus?.dmCode,

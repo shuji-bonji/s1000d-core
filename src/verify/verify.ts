@@ -26,7 +26,7 @@ import {
   type ReferenceReport,
 } from '../refs/resolve.js';
 import { findSchemaDirs, locateXsd, type LocateXsdResult, type SchemaDir } from './schemas.js';
-import type { VerificationStatus } from './types.js';
+import type { BrexLayerIssue, VerificationStatus } from './types.js';
 
 export interface VerifySchemaOptions {
   validator: SchemaValidator;
@@ -200,6 +200,17 @@ export async function verifyDataModule(
     // 照合した層が 0 で、見つからなかった BREX も無いとき（brexDmRef が無く、extraLayers も無い）は、
     // 何にも照合していないので passed とは言わず、not-run にする（brexDmRef があって見つからないときは incomplete）
     // 版の違う既定 BREX に照合しなかったとき（issueMismatch）は、連鎖はあったので not-run ではなく incomplete
+    const fmtIssue = (i: { issueNumber: string; inWork: string }) => `${i.issueNumber}-${i.inWork}`;
+    const layerIssues: BrexLayerIssue[] = brexReport.layers
+      .filter((l) => l.selection !== undefined)
+      .map((l) => ({
+        brex: formatDmc(l.brex.dmCode),
+        ...(l.selection!.requested ? { requested: fmtIssue(l.selection!.requested) } : {}),
+        ...(l.selection!.used ? { used: fmtIssue(l.selection!.used) } : {}),
+        ...(l.selection!.requestedNotFound ? { requestedNotFound: true as const } : {}),
+        ...(l.selection!.newerIssue ? { newerIssue: fmtIssue(l.selection!.newerIssue) } : {}),
+        ...(l.selection!.inWork ? { inWork: true as const } : {}),
+      }));
     const noLayerChecked =
       brexReport.layers.length === 0 &&
       brexReport.unresolved.length === 0 &&
@@ -230,6 +241,7 @@ export async function verifyDataModule(
             mismatchedDefaultBrex: formatDmc(brexReport.issueMismatch.dmCode),
           }
         : {}),
+      ...(layerIssues.length > 0 ? { layerIssues } : {}),
     };
   } else {
     status.brex.reason = 'skipped';

@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.28.0 (2026-12-02)
+
+`brexDmRef` に発行番号（`issueInfo`）が書かれているとき、その発行番号の BREX で照合するようにしました（[shuji-bonji/s1000d-stack#37](https://github.com/shuji-bonji/s1000d-stack/issues/37)、D-48）。本文の `dmRef` の解決と同じ動きです。発行番号は、S1000D の版（Issue）ではなく、BREX のデータモジュール自身の版です。
+
+> [!IMPORTANT]
+> 既存の結果が変わります。
+>
+> - **`brexDmRef` が、いちばん新しい版でない BREX を指している文書の照合。** これまでは、`brexDmRef` の発行番号を見ずに、同じ DMC の BREX のうち発行番号のいちばん大きいものに照合していました。これからは、書かれた発行番号の BREX に照合します。Issue 4.0 の配布物（サンプルとパッチを置いたフォルダー）では、`brexDmRef` を持つ 194 件のうち 72 件で、違反の数が変わりました（`passed` が違反 2 件になるなど）。
+> - `brexDmRef` に発行番号が無い文書と、書かれた発行番号の BREX が無い文書は、これまでどおり発行番号のいちばん大きいものに照合します。
+
+- `createBrexResolver`・`createDirectoryBrexResolver` は、`ref.issueInfo` があれば、その発行番号の BREX を返します。発行番号は数として比べます（`004` と `4` は同じ）。読んだ BREX は、DMC と発行番号の組ごとに覚えます。
+- `BrexResolver` に、省略できる `availableIssues(dmCode)` を足しました（その DMC の BREX として置かれている発行番号の一覧）。上の 2 つの関数が作る解決器は、これを持ちます。自作の解決器は、持たなくても動きます。
+- `resolveBrexChain` の結果に `selections[]` を、`BrexLayerReport` に `selection` を足しました（型は `BrexIssueSelection`）。層ごとに、`brexDmRef` が指した発行番号（`requested`）、照合に使った発行番号（`used`）、指した版が無く別の版を使ったこと（`requestedNotFound`）、もっと新しい版があること（`newerIssue`）、作業中の版で照合したこと（`inWork`）を返します。連鎖の 2 層目以降（BREX が持つ `brexDmRef`）にも、同じ決まりを当てます。
+- `VerificationStatus.brex` に `layerIssues[]` を足しました（型は `BrexLayerIssue`。発行番号は `004-00` の形）。`brex.state` は、この 3 つの場合でも変えません（`passed` のまま）。
+- `brexIssueNotes` は、`requestedNotFound`・`newerIssue`・`inWork` の層ごとに、注記の文を返します。`newerIssue` の注記は、「新しい版の決まりに沿っていることは分からない」と伝えます。
+- 変えていないもの: `findDefaultBrex`（`brex` を省いたときの既定 BREX の選び方。発行番号のいちばん大きいもの）。違う S1000D の版の既定 BREX に照合しないこと（0.27.0）。
+
 ## 0.27.0 (2026-12-01)
 
 既定 BREX を、文書の S1000D の版に合わせて扱うようにしました（[shuji-bonji/s1000d-stack#34](https://github.com/shuji-bonji/s1000d-stack/issues/34)、D-47）。既定 BREX は、その版の仕様書の決まりを書いたもので、版ごとに DMC が違います（システム差異コード）。

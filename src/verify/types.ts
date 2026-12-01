@@ -94,6 +94,12 @@ export interface VerificationStatus {
     missingIssue?: MissingIssue;
     /** `missingIssue` があるとき、連鎖がつながっていた既定 BREX の DMC */
     mismatchedDefaultBrex?: string;
+    /**
+     * 連鎖をたどって照合した層ごとに、どの発行番号の BREX を使ったか（shuji-bonji/s1000d-stack#37）。
+     * 文書に近い層から順に並ぶ。発行番号は `004-00` の形（`issueNumber`-`inWork`）。
+     * `brexDmRef` に発行番号があれば、その版の BREX で照合する。`state` は、ここに書かれた版に照合した結果である
+     */
+    layerIssues?: BrexLayerIssue[];
   };
   references: {
     /** `unresolvedCount` が 1 以上なら `unresolved`。仕様書への dmRef だけが見つからないときは `resolved` */
@@ -107,4 +113,20 @@ export interface VerificationStatus {
   };
   /** ISO 8601、実行環境のオフセット付き（例: 2026-10-24T23:50:00+09:00） */
   checkedAt: string;
+}
+
+/** 照合した BREX の 1 層を、どの発行番号で選んだか（`VerificationStatus.brex.layerIssues`） */
+export interface BrexLayerIssue {
+  /** BREX の DMC */
+  brex: string;
+  /** `brexDmRef` に書かれていた発行番号。書かれていなければ付かない */
+  requested?: string;
+  /** 照合に使った BREX の発行番号 */
+  used?: string;
+  /** `requested` の版が見つからず、別の版（発行番号のいちばん大きいもの）で照合したときだけ true */
+  requestedNotFound?: true;
+  /** `used` より発行番号の大きい版が CSDB にあるとき、その中でいちばん大きいもの */
+  newerIssue?: string;
+  /** `used` が作業中の版（`inWork` が `00` でない）のときだけ true */
+  inWork?: true;
 }

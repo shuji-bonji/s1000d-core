@@ -288,6 +288,9 @@ export function checkAgainstBrexLayers(
     layers: reports,
     unresolved: [],
     defaultBrexReached: layers.some((b) => isDefaultBrexDmc(b.dmCode)),
-    passed: reports.every((r) => r.violations.length === 0 && r.skipped.length === 0),
+    // 層を 1 つも渡さなければ、何にも照合していないので false（#39）
+    passed:
+      reports.length > 0 &&
+      reports.every((r) => r.violations.length === 0 && r.skipped.length === 0),
   };
 }

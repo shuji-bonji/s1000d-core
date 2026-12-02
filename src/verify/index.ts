@@ -23,4 +23,5 @@ export {
   type VerifyReferencesOptions,
   type VerifyResult,
   type VerifySchemaOptions,
+  noBrexDmRefReason,
 } from './verify.js';

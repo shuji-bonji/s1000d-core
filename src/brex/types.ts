@@ -205,9 +205,23 @@ export interface BrexCheckReport {
    * （shuji-bonji/s1000d-stack#34）。パッチを外した元の版で比べる
    */
   issueMismatch?: BrexIssueMismatch;
-  /** どの層にも違反が無く、評価できなかったルールも照合しなかった層も無いとき true */
+  /**
+   * 文書に `brexDmRef` が無かったときだけ付く（連鎖をたどる `checkAgainstBrexChain` の結果だけ。
+   * shuji-bonji/s1000d-stack#39）。
+   * - `optional`: ICN メタデータファイル（IMF）。XSD は `imfStatus` の `brexDmRef` を省くことを認めている
+   * - `not-in-schema`: Issue 4.0 系の、データモジュール以外の文書。XSD に `brexDmRef` を置く場所が無い
+   * - `missing`: それ以外。XSD は `brexDmRef` を求めている（XSD 検証が誤りを返す）
+   */
+  noBrexDmRef?: NoBrexDmRef;
+  /**
+   * どの層にも違反が無く、評価できなかったルールも照合しなかった層も無いとき true。
+   * 照合した層が 1 つも無いときは false（何にも照合していないものを、通ったとは言わない。#39）
+   */
   passed: boolean;
 }
+
+/** 文書に `brexDmRef` が無い理由の区分（`BrexCheckReport.noBrexDmRef`） */
+export type NoBrexDmRef = 'optional' | 'not-in-schema' | 'missing';
 
 /** 文書の版と違う版の既定 BREX に連鎖がつながっていたこと */
 export interface BrexIssueMismatch {

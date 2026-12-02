@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.29.0 (2026-12-03)
+
+データモジュール・パブリケーションモジュール・コメント以外の文書も、状態部の `brexDmRef` を読んで BREX に照合するようにしました（[shuji-bonji/s1000d-stack#39](https://github.com/shuji-bonji/s1000d-stack/issues/39)、D-50）。
+
+> [!IMPORTANT]
+> 既存の結果が変わります。
+>
+> - **DML・DDN・データ更新ファイル（UPF）・ICN メタデータファイル（IMF）・SCORM コンテンツパッケージで、`brexDmRef` を持つ文書。** これまでは、`brexDmRef` があっても読まず、`VerificationStatus.brex.state` は `not-run`（理由は `no brexDmRef in the document and no BREX layer was given`）でした。これからは、DM と同じように連鎖をたどって照合し、`passed`・`violations`・`incomplete` のどれかになります。
+> - **`BrexCheckReport.passed`。** 照合した層が 1 つも無いとき、これまでは `true` でした。これからは `false` です。`brexDmRef` が無く、層も渡していない文書が当たります。`VerificationStatus.brex.state` は、これまでも `not-run` で、変わりません。
+>
+> DM・PM・コメントで、`brexDmRef` を持つ文書の結果は変わりません。
+
+- `readBrexDmRefOf` は、`dmlStatus`・`ddnStatus`・`updateStatus`（ルートは `dataUpdateFile`）・`imfStatus`（ルートは `icnMetadataFile`）・`scormContentPackageStatus` の `brexDmRef` も読みます。XSD で `brexDmRef` を置ける状態部は、`dmStatus`・`pmStatus`・`commentStatus` と合わせて、この 8 つです（Issue 4.1・4.2・7 の XSD で確かめました。Issue 4.0 系は `dmStatus` だけです）。
+- `BrexCheckReport` に `noBrexDmRef` を足しました（型は `NoBrexDmRef`）。`checkAgainstBrexChain` の結果で、文書に `brexDmRef` が無かったときだけ付きます。
+  - `optional`: IMF。XSD は、`imfStatus` の `brexDmRef` を省くことを認めています。
+  - `not-in-schema`: Issue 4.0 系の、データモジュール以外の文書。XSD に `brexDmRef` を置く場所がありません。
+  - `missing`: それ以外。XSD は `brexDmRef` を求めています。
+- `VerificationStatus.brex` に `noBrexDmRef` を足しました。`state` が `not-run` で、文書に `brexDmRef` が無かったときだけ付きます。
+- `VerificationStatus.brex.reason` は、`optional` と `not-in-schema` のとき、`brexDmRef` が無いことが誤りではないと分かる文を続けます。文の先頭は、これまでと同じ `no brexDmRef in the document and no BREX layer was given` です。`missing` のときは、これまでと同じ文です。`noBrexDmRefReason` として公開しています。
+- `brexDmRef` の無い IMF は、既定 BREX に照合しません。どの BREX に従うかはプロジェクトの決定で、仕様書にも根拠が見つかっていないためです。照合するには、これまでどおり層を名指しします（`extraLayers`）。
+- `checkAgainstBrexLayers` も、層を 1 つも渡さなければ `passed` は `false` です。
+
+### テスト
+
+- 自作のテストを 6 件足しました（`src/brex/chain-status-parts.test.ts`）。配布物を使うテスト（`S1000D_SPEC_TESTS=1`）を含めて、547 件が通ります。
+
 ## 0.28.0 (2026-12-02)
 
 `brexDmRef` に発行番号（`issueInfo`）が書かれているとき、その発行番号の BREX で照合するようにしました（[shuji-bonji/s1000d-stack#37](https://github.com/shuji-bonji/s1000d-stack/issues/37)、D-48）。本文の `dmRef` の解決と同じ動きです。発行番号は、S1000D の版（Issue）ではなく、BREX のデータモジュール自身の版です。

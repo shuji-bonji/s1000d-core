@@ -260,16 +260,25 @@ export function readIdentAndStatus(
   return { ok: true, value };
 }
 
-/** ルート要素ごとの状態部（`brexDmRef` を持つ要素）への経路。探す順に並べる。 */
+/**
+ * ルート要素ごとの状態部（`brexDmRef` を持つ要素）への経路。探す順に並べる。
+ * XSD で `brexDmRef` を置ける状態部は、この 8 つ（Issue 4.1・4.2・7 の `xml_schema_flat/` で確かめた。
+ * shuji-bonji/s1000d-stack#39）。Issue 4.0 系は `dmStatus` だけに置ける。
+ */
 const STATUS_PATHS = [
   'identAndStatusSection/dmStatus', // dmodule
   'identAndStatusSection/pmStatus', // pm
   'identAndStatusSection/commentStatus', // comment
+  'identAndStatusSection/dmlStatus', // dml
+  'identAndStatusSection/ddnStatus', // ddn
+  'updateIdentAndStatusSection/updateStatus', // dataUpdateFile（UPF）
+  'imfIdentAndStatusSection/imfStatus', // icnMetadataFile（IMF）
+  'identAndStatusSection/scormContentPackageStatus', // scormContentPackage
 ] as const;
 
 /**
- * ルートが `dmodule` / `pm` / `comment` のどれでも、状態部（`dmStatus` / `pmStatus` / `commentStatus`）の
- * `brexDmRef/dmRef` を読む。BREX の連鎖をたどる最初の参照になる。
+ * ルートが `dmodule` / `pm` / `comment` / `dml` / `ddn` / `dataUpdateFile` / `icnMetadataFile` /
+ * `scormContentPackage` のどれでも、状態部の `brexDmRef/dmRef` を読む。BREX の連鎖をたどる最初の参照になる。
  * 参照が無い、または読めないときは undefined。
  */
 export function readBrexDmRefOf(

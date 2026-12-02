@@ -15,7 +15,21 @@ import {
   type SchemaValidator,
 } from '../xml/schema-validator.js';
 import { checkAgainstBrexChain, type BrexResolver } from '../brex/chain.js';
-import type { BrexCheckReport, BrexDocument } from '../brex/types.js';
+import type { BrexCheckReport, BrexDocument, NoBrexDmRef } from '../brex/types.js';
+
+/**
+ * 照合した層が 0 のときの `brex.reason`（shuji-bonji/s1000d-stack#39）。
+ * `brexDmRef` の省略を XSD が認めている文書（IMF）と、置く場所が無い文書（Issue 4.0 系の DM 以外）では、
+ * 無いことが誤りではないと分かる文にする。それ以外は、これまでと同じ文
+ */
+export function noBrexDmRefReason(kind: NoBrexDmRef | undefined): string {
+  const base = 'no brexDmRef in the document and no BREX layer was given';
+  if (kind === 'optional')
+    return `${base}. The document is an ICN metadata file (IMF), and the XML schema lets an IMF omit brexDmRef, so its absence is not an error. The IMF was not checked against any BREX: which BREX an IMF without a brexDmRef follows is the project's decision. To check it against a BREX on purpose, name that BREX.`;
+  if (kind === 'not-in-schema')
+    return `${base}. In S1000D Issue 4.0, only data modules have a brexDmRef; the XML schema of this document type has no place for one, so its absence is not an error. The document was not checked against any BREX. To check it against a BREX on purpose, name that BREX.`;
+  return base;
+}
 import { CsdbIndex } from '../csdb-index.js';
 import type { CsdbSource } from '../csdb-source.js';
 import { collectReferences } from '../refs/collect.js';
@@ -229,7 +243,10 @@ export async function verifyDataModule(
       manualChecks,
       skippedRules,
       ...(noLayerChecked
-        ? { reason: 'no brexDmRef in the document and no BREX layer was given' }
+        ? {
+            reason: noBrexDmRefReason(brexReport.noBrexDmRef),
+            ...(brexReport.noBrexDmRef ? { noBrexDmRef: brexReport.noBrexDmRef } : {}),
+          }
         : { defaultBrexReached: brexReport.defaultBrexReached }),
       ...(brexReport.issueMismatch
         ? {

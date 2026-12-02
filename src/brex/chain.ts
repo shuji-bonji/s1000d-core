@@ -18,6 +18,7 @@ import type {
   BrexDocument,
   BrexIssueMismatch,
   BrexIssueSelection,
+  NoBrexDmRef,
 } from './types.js';
 
 /**
@@ -150,7 +151,9 @@ async function selectionOf(
 
 /**
  * 対象の brexDmRef から連鎖をたどり、すべての層に照合する。
- * 対象のルートは `dmodule`（dmStatus）・`pm`（pmStatus）・`comment`（commentStatus）のどれでもよい。
+ * 対象のルートは `dmodule`・`pm`・`comment`・`dml`・`ddn`・`dataUpdateFile`（UPF）・`icnMetadataFile`（IMF）・
+ * `scormContentPackage` のどれでもよい（状態部の `brexDmRef` を読む）。
+ * 照合した層が 1 つも無いとき、`passed` は false。`brexDmRef` が無かったときは `noBrexDmRef` に区分が入る。
  * `extraLayers` を渡すと、対象が参照していない BREX にも照合できる（Chap 7.9 の注記）。
  * 連鎖の中の既定 BREX の版が、対象の版（`xsi:noNamespaceSchemaLocation`）と違うときは、その層に照合せず、
  * `issueMismatch` を返す。`extraLayers` は呼ぶ側が名指しした層なので、版を比べずに照合する。
@@ -163,9 +166,21 @@ export async function checkAgainstBrexChain(
   const engine = options.engine ?? defaultXmlEngine;
   const info = readDataModuleInfo(xml, engine);
   const parsed = engine.parse(xml);
-  const chain = await resolveBrexChain(readBrexDmRefOf(parsed.document, engine), resolve, {
-    documentIssue: parseSchemaLocation(info.schemaLocation).issue,
-  });
+  const documentIssue = parseSchemaLocation(info.schemaLocation).issue;
+  const firstRef = readBrexDmRefOf(parsed.document, engine);
+  const chain = await resolveBrexChain(firstRef, resolve, { documentIssue });
+  // brexDmRef が無いとき、それが XSD の認める省略か、置く場所が無いのか、欠けているのかを分ける（#39）
+  const rootName = parsed.document.documentElement?.nodeName;
+  const noBrexDmRef: NoBrexDmRef | undefined =
+    firstRef !== undefined
+      ? undefined
+      : rootName === 'icnMetadataFile'
+        ? 'optional'
+        : rootName !== 'dmodule' &&
+            documentIssue !== undefined &&
+            sameBaseIssue(documentIssue, '4.0')
+          ? 'not-in-schema'
+          : 'missing';
   const layers = [...chain.layers, ...(options.extraLayers ?? [])];
   const nonDm = readNonDmIdent(parsed.document, engine);
   const reports = layers.map((b, i) => {
@@ -185,7 +200,9 @@ export async function checkAgainstBrexChain(
     unresolved: chain.unresolved,
     defaultBrexReached: layers.some((l) => isDefaultBrexDmc(l.dmCode)),
     ...(chain.issueMismatch ? { issueMismatch: chain.issueMismatch } : {}),
+    ...(noBrexDmRef ? { noBrexDmRef } : {}),
     passed:
+      reports.length > 0 &&
       chain.unresolved.length === 0 &&
       chain.issueMismatch === undefined &&
       reports.every((r) => r.violations.length === 0 && r.skipped.length === 0),

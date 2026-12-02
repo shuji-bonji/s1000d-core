@@ -100,6 +100,12 @@ export interface VerificationStatus {
      * `brexDmRef` に発行番号があれば、その版の BREX で照合する。`state` は、ここに書かれた版に照合した結果である
      */
     layerIssues?: BrexLayerIssue[];
+    /**
+     * `state` が `not-run` で、文書に `brexDmRef` が無かったときだけ付く（shuji-bonji/s1000d-stack#39）。
+     * `optional` は IMF（XSD が省略を認めている）、`not-in-schema` は Issue 4.0 系の DM 以外（置く場所が無い）、
+     * `missing` はそれ以外（XSD が求めている）。`optional` と `not-in-schema` は、無いことが誤りではない
+     */
+    noBrexDmRef?: 'optional' | 'not-in-schema' | 'missing';
   };
   references: {
     /** `unresolvedCount` が 1 以上なら `unresolved`。仕様書への dmRef だけが見つからないときは `resolved` */

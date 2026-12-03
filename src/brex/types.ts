@@ -5,7 +5,15 @@
  * 要素名・属性名は仕様書の名前に合わせる。
  */
 import type { CommentCode } from '../comment/types.js';
-import type { DmCode, DmRef, IssueInfo, PmCode } from '../types.js';
+import type { DdnCode, DmlCode } from '../dml/types.js';
+import type {
+  DmCode,
+  DmRef,
+  IssueInfo,
+  PmCode,
+  ScormContentPackageCode,
+  UpdateCode,
+} from '../types.js';
 
 /** `objectPath/@allowedObjectFlag`: 0 = 使ってはならない、1 = 必ず含める、2 = 任意 */
 export type AllowedObjectFlag = '0' | '1' | '2';
@@ -188,6 +196,18 @@ export interface BrexCheckReport {
     pmCode?: PmCode;
     /** ルートが comment のとき */
     commentCode?: CommentCode;
+    /** ルートが dml のとき */
+    dmlCode?: DmlCode;
+    /** ルートが ddn のとき */
+    ddnCode?: DdnCode;
+    /** ルートが dataUpdateFile（UPF）のとき */
+    updateCode?: UpdateCode;
+    /** ルートが icnMetadataFile（IMF）のとき。`imfCode/@imfIdentIcn` の文字列のまま */
+    imfCode?: string;
+    /** ルートが scormContentPackage のとき */
+    scormContentPackageCode?: ScormContentPackageCode;
+    /** 対象の発行番号（識別の `issueInfo`）。comment と ddn の識別には無い */
+    issueInfo?: IssueInfo;
     schemaLocation?: string;
     schemaName?: string;
   };

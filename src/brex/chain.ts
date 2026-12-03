@@ -6,7 +6,7 @@
  * - 照合は各層に個別に行う（Chap 7.9）
  */
 import { formatDmc, isDefaultBrexDmc, sameDmc } from '../dmc.js';
-import { readBrexDmRefOf, readDataModuleInfo, readNonDmIdent } from '../data-module.js';
+import { readBrexDmRefOf, readDataModuleInfo, readTargetIdent } from '../data-module.js';
 import { parseSchemaLocation, sameBaseIssue } from '../schema-location.js';
 import { compareIssueInfo } from '../issue-rules.js';
 import type { DmCode, DmRef, IssueInfo } from '../types.js';
@@ -182,7 +182,6 @@ export async function checkAgainstBrexChain(
           ? 'not-in-schema'
           : 'missing';
   const layers = [...chain.layers, ...(options.extraLayers ?? [])];
-  const nonDm = readNonDmIdent(parsed.document, engine);
   const reports = layers.map((b, i) => {
     const report = checkAgainstBrexLayer(parsed.document, b, info.schemaLocation, engine);
     const selection = chain.selections[i]; // extraLayers の分には無い
@@ -190,9 +189,7 @@ export async function checkAgainstBrexChain(
   });
   return {
     target: {
-      dmCode: info.identAndStatus?.dmCode,
-      ...(nonDm.pmCode ? { pmCode: nonDm.pmCode } : {}),
-      ...(nonDm.commentCode ? { commentCode: nonDm.commentCode } : {}),
+      ...readTargetIdent(info, parsed.document, engine),
       schemaLocation: info.schemaLocation,
       schemaName: info.schemaName,
     },

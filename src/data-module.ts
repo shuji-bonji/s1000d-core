@@ -6,6 +6,7 @@
  * `readDataModuleInfo` で種類だけ分かり、`identAndStatus` は undefined になる。
  */
 import type { CommentCode, CommentType } from './comment/types.js';
+import type { DdnCode, DmlCode } from './dml/types.js';
 import { formatDmc } from './dmc.js';
 import { parseSchemaLocation } from './schema-location.js';
 import type {
@@ -19,6 +20,8 @@ import type {
   ParseResult,
   PmCode,
   ReasonForUpdate,
+  ScormContentPackageCode,
+  UpdateCode,
 } from './types.js';
 import { defaultXmlEngine } from './xml/xmldom-fontoxpath.js';
 import type { Document, Element, Node, XmlEngine } from './xml/engine.js';
@@ -325,34 +328,173 @@ export function readCommentCodeElement(el: Element): CommentCode | undefined {
     : undefined;
 }
 
+/** 要素の属性を、名前の並びのとおりに読む。1 つでも欠けていれば undefined。 */
+function readAttrs<K extends string>(
+  el: Element | undefined,
+  names: readonly K[],
+): Record<K, string> | undefined {
+  if (!el) return undefined;
+  const out = {} as Record<K, string>;
+  for (const n of names) {
+    const v = attr(el, n);
+    if (v === undefined) return undefined;
+    out[n] = v;
+  }
+  return out;
+}
+
 /**
- * ルートが `pm` / `comment` の文書の識別コードを読む（`dmodule` では空）。
- * `readIdentAndStatus` は `dmodule` 専用なので、PM・comment の対象情報（報告用）はこちらで補う。
+ * データモジュール以外の文書の識別。ルート要素ごとに、コードは 1 つだけ入る。
+ * コードの要素が無い、または属性が欠けているときは、そのコードを付けない（XSD の検証で分かる誤り）。
+ */
+export interface NonDmIdent {
+  /** ルートが `pm` のとき */
+  pmCode?: PmCode;
+  /** ルートが `comment` のとき */
+  commentCode?: CommentCode;
+  /** ルートが `dml` のとき */
+  dmlCode?: DmlCode;
+  /** ルートが `ddn` のとき */
+  ddnCode?: DdnCode;
+  /** ルートが `dataUpdateFile`（UPF）のとき */
+  updateCode?: UpdateCode;
+  /** ルートが `icnMetadataFile`（IMF）のとき。`imfCode/@imfIdentIcn` の文字列のまま（XSD の型は xs:string） */
+  imfCode?: string;
+  /** ルートが `scormContentPackage` のとき */
+  scormContentPackageCode?: ScormContentPackageCode;
+  /** 識別の `issueInfo`。`comment` と `ddn` の識別には `issueInfo` が無い */
+  issueInfo?: IssueInfo;
+}
+
+/** ルート要素 → 識別の要素（`pmIdent` など）への経路。Issue 4.0〜7 の `xml_schema_flat/` で同じ（shuji-bonji/s1000d-stack#41） */
+const NON_DM_IDENT_PATHS: Record<string, string> = {
+  pm: 'identAndStatusSection/pmAddress/pmIdent',
+  comment: 'identAndStatusSection/commentAddress/commentIdent',
+  dml: 'identAndStatusSection/dmlAddress/dmlIdent',
+  ddn: 'identAndStatusSection/ddnAddress/ddnIdent',
+  dataUpdateFile: 'updateIdentAndStatusSection/updateAddress/updateIdent',
+  icnMetadataFile: 'imfIdentAndStatusSection/imfAddress/imfIdent',
+  scormContentPackage: 'identAndStatusSection/scormContentPackageAddress/scormContentPackageIdent',
+};
+
+/**
+ * ルートが `pm` / `comment` / `dml` / `ddn` / `dataUpdateFile`（UPF）/ `icnMetadataFile`（IMF）/
+ * `scormContentPackage` の文書の、識別のコードと発行番号を読む（`dmodule` では空）。
+ * `readIdentAndStatus` は `dmodule` 専用なので、それ以外の文書の対象情報（報告用）はこちらで補う。
  */
 export function readNonDmIdent(
   document: Document,
   engine: XmlEngine = defaultXmlEngine,
-): { pmCode?: PmCode; issueInfo?: IssueInfo; commentCode?: CommentCode } {
+): NonDmIdent {
   const root = document.documentElement;
-  if (!root) return {};
-  if (root.nodeName === 'pm') {
-    const codeEl = firstElement(engine, 'identAndStatusSection/pmAddress/pmIdent/pmCode', root);
-    const issueInfo = readIssueInfo(
-      firstElement(engine, 'identAndStatusSection/pmAddress/pmIdent/issueInfo', root),
-    );
-    const pmCode = codeEl && readPmCodeElement(codeEl);
-    return { ...(pmCode ? { pmCode } : {}), ...(issueInfo ? { issueInfo } : {}) };
+  const path = root ? NON_DM_IDENT_PATHS[root.nodeName] : undefined;
+  if (!root || !path) return {};
+  const ident = firstElement(engine, path, root);
+  if (!ident) return {};
+  const code = (name: string) => firstElement(engine, name, ident);
+  const out: NonDmIdent = {};
+  switch (root.nodeName) {
+    case 'pm': {
+      const el = code('pmCode');
+      const pmCode = el && readPmCodeElement(el);
+      if (pmCode) out.pmCode = pmCode;
+      break;
+    }
+    case 'comment': {
+      const el = code('commentCode');
+      const commentCode = el && readCommentCodeElement(el);
+      if (commentCode) out.commentCode = commentCode;
+      break;
+    }
+    case 'dml': {
+      const dmlCode = readAttrs(code('dmlCode'), [
+        'modelIdentCode',
+        'senderIdent',
+        'dmlType',
+        'yearOfDataIssue',
+        'seqNumber',
+      ]);
+      if (dmlCode) out.dmlCode = dmlCode;
+      break;
+    }
+    case 'ddn': {
+      const ddnCode = readAttrs(code('ddnCode'), [
+        'modelIdentCode',
+        'senderIdent',
+        'receiverIdent',
+        'yearOfDataIssue',
+        'seqNumber',
+      ]);
+      if (ddnCode) out.ddnCode = ddnCode;
+      break;
+    }
+    case 'dataUpdateFile': {
+      // objectIdentCode と、dmCode と同じ 11 個の属性（update.xsd。学習コードの属性は無い）
+      const updateCode = readAttrs(code('updateCode'), [
+        'objectIdentCode',
+        'modelIdentCode',
+        'systemDiffCode',
+        'systemCode',
+        'subSystemCode',
+        'subSubSystemCode',
+        'assyCode',
+        'disassyCode',
+        'disassyCodeVariant',
+        'infoCode',
+        'infoCodeVariant',
+        'itemLocationCode',
+      ]);
+      if (updateCode) out.updateCode = updateCode;
+      break;
+    }
+    case 'icnMetadataFile': {
+      const imfCode = attr(code('imfCode'), 'imfIdentIcn');
+      if (imfCode !== undefined) out.imfCode = imfCode;
+      break;
+    }
+    case 'scormContentPackage': {
+      const scormContentPackageCode = readAttrs(code('scormContentPackageCode'), [
+        'modelIdentCode',
+        'scormContentPackageIssuer',
+        'scormContentPackageNumber',
+        'scormContentPackageVolume',
+      ]);
+      if (scormContentPackageCode) out.scormContentPackageCode = scormContentPackageCode;
+      break;
+    }
   }
-  if (root.nodeName === 'comment') {
-    const codeEl = firstElement(
-      engine,
-      'identAndStatusSection/commentAddress/commentIdent/commentCode',
-      root,
-    );
-    const commentCode = codeEl && readCommentCodeElement(codeEl);
-    return commentCode ? { commentCode } : {};
-  }
-  return {};
+  const issueInfo = readIssueInfo(code('issueInfo'));
+  if (issueInfo) out.issueInfo = issueInfo;
+  return out;
+}
+
+/**
+ * 報告の `target` に載せる識別。`dmodule` なら `dmCode`、それ以外ならその文書のコードと、あれば発行番号。
+ * `checkAgainstBrexChain`・`checkAgainstBrexLayers`・`verifyDataModule` が同じものを返すために使う（#41）。
+ */
+export function readTargetIdent(
+  info: DataModuleInfo,
+  document: Document,
+  engine: XmlEngine = defaultXmlEngine,
+): { dmCode?: DmCode } & NonDmIdent {
+  const { issueInfo: nonDmIssueInfo, ...codes } = readNonDmIdent(document, engine);
+  const issueInfo = info.identAndStatus?.issueInfo ?? nonDmIssueInfo;
+  return {
+    dmCode: info.identAndStatus?.dmCode,
+    ...codes,
+    ...(issueInfo ? { issueInfo } : {}),
+  };
+}
+
+/** `updateCode` を文字列にする。例: `UPF-S1000DLIGHTING-AAA-D00-00-00-00AA-00GA-D` */
+export function formatUpdateCode(code: UpdateCode): string {
+  const { objectIdentCode, ...dm } = code;
+  return `${objectIdentCode}-${formatDmc(dm)}`;
+}
+
+/** `scormContentPackageCode` を文字列にする。例: `S1000DBIKE-06RT9-00001-00` */
+export function formatScormContentPackageCode(code: ScormContentPackageCode): string {
+  return `${code.modelIdentCode}-${code.scormContentPackageIssuer}-${code.scormContentPackageNumber}-${code.scormContentPackageVolume}`;
 }
 
 /**

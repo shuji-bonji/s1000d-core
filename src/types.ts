@@ -113,6 +113,30 @@ export interface PmcFileName {
   extension?: string;
 }
 
+/**
+ * データ更新ファイル（UPF）のコード。`updateCode` 要素の属性に対応する（`update.xsd`）。
+ * `objectIdentCode` と、`dmCode` と同じ 11 個の属性を持つ。
+ * 例: `UPF-S1000DLIGHTING-AAA-D00-00-00-00AA-00GA-D`
+ */
+export interface UpdateCode extends Omit<DmCode, 'learnCode' | 'learnEventCode'> {
+  /** 対象の種類。XSD の列挙（`UPF`・`DMC` など）を、書かれた値のまま返す */
+  objectIdentCode: string;
+}
+
+/**
+ * SCORM コンテンツパッケージのコード。`scormContentPackageCode` 要素の属性に対応する（`scormcontentpackage.xsd`）。
+ * 例: `S1000DBIKE-06RT9-00001-00`（ファイル名では先頭に `SMC-` が付く）
+ */
+export interface ScormContentPackageCode {
+  modelIdentCode: string;
+  /** 発行者コード */
+  scormContentPackageIssuer: string;
+  /** 番号 */
+  scormContentPackageNumber: string;
+  /** 巻 */
+  scormContentPackageVolume: string;
+}
+
 /** データモジュールへの参照（`dmRef` 要素の中の `dmRefIdent`）。 */
 export interface DmRef {
   dmCode: DmCode;

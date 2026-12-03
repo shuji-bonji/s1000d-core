@@ -29,6 +29,8 @@ export {
   type SchemaLocationInfo,
 } from './schema-location.js';
 export {
+  formatScormContentPackageCode,
+  formatUpdateCode,
   readBrexDmRefOf,
   readCommentCodeElement,
   readDataModuleInfo,
@@ -37,6 +39,8 @@ export {
   readIdentAndStatus,
   readNonDmIdent,
   readPmCodeElement,
+  readTargetIdent,
+  type NonDmIdent,
 } from './data-module.js';
 export * from './xml/index.js';
 export * from './xml/schema-validator.js';

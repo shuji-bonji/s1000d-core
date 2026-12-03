@@ -6,7 +6,8 @@
  * S1000D 準拠を 1 つの真偽値で表す項目は意図的に置かない（nonContextRules と人が読むビジネスルール文書が残るため）。
  */
 import type { CommentCode } from '../comment/types.js';
-import type { DmCode, IssueInfo, PmCode } from '../types.js';
+import type { DdnCode, DmlCode } from '../dml/types.js';
+import type { DmCode, IssueInfo, PmCode, ScormContentPackageCode, UpdateCode } from '../types.js';
 import type { MissingIssue } from './schemas.js';
 
 export type SchemaState =
@@ -41,6 +42,17 @@ export interface VerificationStatus {
     pmCode?: PmCode;
     /** ルートが comment のとき（dmCode は付かない） */
     commentCode?: CommentCode;
+    /** ルートが dml のとき */
+    dmlCode?: DmlCode;
+    /** ルートが ddn のとき */
+    ddnCode?: DdnCode;
+    /** ルートが dataUpdateFile（UPF）のとき */
+    updateCode?: UpdateCode;
+    /** ルートが icnMetadataFile（IMF）のとき。`imfCode/@imfIdentIcn` の文字列のまま */
+    imfCode?: string;
+    /** ルートが scormContentPackage のとき */
+    scormContentPackageCode?: ScormContentPackageCode;
+    /** 対象の発行番号（識別の `issueInfo`）。comment と ddn の識別には無い */
     issueInfo?: IssueInfo;
     /** スキーマ名（descript / proced など） */
     schemaName?: string;

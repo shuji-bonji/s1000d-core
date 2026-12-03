@@ -15,7 +15,7 @@
  */
 import type { Document, Element, Node, XmlEngine } from '../xml/engine.js';
 import { defaultXmlEngine } from '../xml/xmldom-fontoxpath.js';
-import { readDataModuleInfo } from '../data-module.js';
+import { readDataModuleInfo, readTargetIdent } from '../data-module.js';
 import { isDefaultBrexDmc } from '../dmc.js';
 import { parseSchemaLocation } from '../schema-location.js';
 import type {
@@ -281,7 +281,7 @@ export function checkAgainstBrexLayers(
   );
   return {
     target: {
-      dmCode: info.identAndStatus?.dmCode,
+      ...readTargetIdent(info, parsed.document, engine),
       schemaLocation: info.schemaLocation,
       schemaName: info.schemaName,
     },

@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.30.0 (2026-12-03)
+
+照合と検証の結果の `target` に、DML・DDN・データ更新ファイル（UPF）・ICN メタデータファイル（IMF）・SCORM コンテンツパッケージの識別を入れるようにしました（[shuji-bonji/s1000d-stack#41](https://github.com/shuji-bonji/s1000d-stack/issues/41)、D-51）。これまでは、これらの文書の `target` にコードも発行番号も無く、XML を文字列で渡したときに、どの文書の結果かを結果から読み取れませんでした。
+
+欄が増えるだけで、いまある欄の値は変わりません。
+
+- `readNonDmIdent` は、ルートが `dml`・`ddn`・`dataUpdateFile`・`icnMetadataFile`・`scormContentPackage` の文書も読みます。返す型は `NonDmIdent` として公開しました。
+  - `dmlCode`（`DmlCode`）: `identAndStatusSection/dmlAddress/dmlIdent/dmlCode`
+  - `ddnCode`（`DdnCode`）: `identAndStatusSection/ddnAddress/ddnIdent/ddnCode`
+  - `updateCode`（`UpdateCode`）: `updateIdentAndStatusSection/updateAddress/updateIdent/updateCode`。`objectIdentCode` と、`dmCode` と同じ 11 個の属性です。
+  - `imfCode`（文字列）: `imfIdentAndStatusSection/imfAddress/imfIdent/imfCode` の `imfIdentIcn`。XSD の型が `xs:string` なので、ICN として分解せず、書かれた値のまま返します。
+  - `scormContentPackageCode`（`ScormContentPackageCode`）: `identAndStatusSection/scormContentPackageAddress/scormContentPackageIdent/scormContentPackageCode`
+  - `issueInfo`: 識別の `issueInfo`。`ddnIdent` と `commentIdent` には `issueInfo` がありません。
+- 経路と属性は、Issue 4.0・4.1・4.2・7 の `xml_schema_flat/` の XSD で同じです（`update.xsd` は Issue 4.1 から、`icnmetadata.xsd` は Issue 4.2 からあります）。
+- コードの要素が無い、または属性が 1 つでも欠けているときは、そのコードを付けません。`pm`・`comment` のこれまでの扱いと同じです。XSD の違反なので、XSD の検証で分かります。
+- `BrexCheckReport.target` と `VerificationStatus.target` に、`dmlCode`・`ddnCode`・`updateCode`・`imfCode`・`scormContentPackageCode` を足しました。
+- `BrexCheckReport.target` に `issueInfo` を足しました。データモジュールとパブリケーションモジュールでも入ります。`VerificationStatus.target.issueInfo` は、これまでもありました。DML・UPF・IMF・SCORM コンテンツパッケージでも入るようになります。
+- `checkAgainstBrexLayers` の `target` にも、`checkAgainstBrexChain` と同じ識別が入ります。これまでは `dmCode` だけで、`pm`・`comment` のコードも入っていませんでした。
+- `readTargetIdent` を足しました。`target` に載せる識別（`dmCode`、またはその文書のコードと発行番号）を 1 か所で読みます。
+- `formatUpdateCode`（例: `UPF-S1000DLIGHTING-AAA-D00-00-00-00AA-00GA-D`）と `formatScormContentPackageCode`（例: `S1000DBIKE-06RT9-00001-00`）を足しました。
+- 型 `UpdateCode`・`ScormContentPackageCode` を足しました。
+
+`language`（UPF・SCORM コンテンツパッケージ）と `identExtension` は、`target` に入れていません。データモジュールの `target` にも入っていないためです。
+
+### テスト
+
+- 自作のテストを 8 件（`src/target-ident.test.ts`）、配布物を使うテストを 11 件（`src/target-ident.spec.test.ts`）足しました。配布物を使うテスト（`S1000D_SPEC_TESTS=1`）を含めて、566 件が通ります。
+
 ## 0.29.0 (2026-12-03)
 
 データモジュール・パブリケーションモジュール・コメント以外の文書も、状態部の `brexDmRef` を読んで BREX に照合するようにしました（[shuji-bonji/s1000d-stack#39](https://github.com/shuji-bonji/s1000d-stack/issues/39)、D-50）。

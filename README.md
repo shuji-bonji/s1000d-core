@@ -33,6 +33,8 @@ A shared library for reading S1000D® CSDB objects (data modules and others) and
 | Applicability: read the ACT, CCT and PCT, and evaluate `assert` / `evaluate` with three values (applicable / notApplicable / undetermined) | `readAct` / `readCct` / `readPct` / `ApplicEvaluator` / `evaluateApplic` |
 | Validate one data module (well-formedness, XSD, BREX, references) in one call and return the verification status `VerificationStatus` | `verifyDataModule` |
 | Decide the distribution folder (`specDir`) and the CSDB folders (`csdbDirs`) from environment variables or a config file | `resolveStackConfig` / `stackConfigPath` / `specDirHowTo` |
+| Restrict paths given in tool arguments to the folders the server may read and write (`S1000D_ALLOWED_DIRS`, `allowedDirs` in the config file) | `resolveAllowedDirs` / `assertPathAllowed` / `isPathAllowed` / `allowedDirsStartupNote` / `OutsideAllowedDirsError` |
+| Bearer authentication for Streamable HTTP (`S1000D_HTTP_TOKEN`); the token is required when not bound to loopback | `resolveHttpAuth` / `bearerAuthResponse` / `isLoopbackHost` / `HttpAuthConfigError` |
 | Decide fix candidates deterministically from the verification result (XSD, BREX, references) and from undetermined applicability | `suggestFixes` / `findUndeterminedApplicability` / `findApplicTables` |
 | Build a data module from a draft (`DraftDataModule`) and number DMCs, ICNs and PMCs | `buildDataModule` / `buildContent` / `allocateDmc` / `allocateIcn` / `allocatePmc` |
 | Apply fix candidates to a document (only a selection that matches a candidate) | `applyFix` / `applyFixes` |
@@ -118,6 +120,27 @@ Only the XSD of the same issue as the document (`S1000D_<issue>` in `xsi:noNames
 ```
 
 Paths that start with `~/` and paths relative to the folder of the config file are accepted. The config file exists because MCP hosts such as Claude Desktop do not pass environment variables to servers installed as plugins. If the host passes `${S1000D_SPEC_DIR}` through as literal text without substituting it, that value is ignored, the config file is read instead, and the reason is written to `warnings`.
+
+## Folders the server may read and write
+
+`resolveAllowedDirs` decides, from the environment variable `S1000D_ALLOWED_DIRS` (separated by the OS path delimiter) or `allowedDirs` in the config file, the folders that paths given in tool arguments of the MCP servers may read and write.
+
+```json
+{
+  "specDir": "~/s1000d/issue-7",
+  "csdbDirs": ["~/projects/kenbaiki/csdb"],
+  "allowedDirs": ["~/projects/kenbaiki"]
+}
+```
+
+- When it is not written, paths are not restricted (`enabled: false`). An empty environment variable or an empty array means the same.
+- `assertPathAllowed(path, argument)` throws `OutsideAllowedDirsError` when the real location of the path (symbolic links resolved) is not inside one of the allowed folders (also compared by real path). A path that does not exist yet is checked by joining the rest to the real path of its nearest existing parent. The error never contains the target of a link.
+- Entries that do not exist, are not folders, or are relative (in the environment variable) are not used and are listed in `ignored`. When no entry is usable, every path is refused.
+- `specDir` and `csdbDirs` written in the environment or the config file are not checked; only values given as tool arguments are.
+
+## HTTP authentication
+
+`resolveHttpAuth(host)` reads the environment variable `S1000D_HTTP_TOKEN` (at least 16 characters). When binding to an address other than loopback (`127.0.0.1`, `::1`, `localhost`) without a token, it throws `HttpAuthConfigError`. `bearerAuthResponse(request, auth)` returns a 401 `Response` for a request whose `Authorization: Bearer <token>` does not match. The `--http` option of the four MCP servers uses them.
 
 ## Fix suggestions
 

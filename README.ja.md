@@ -33,6 +33,8 @@ S1000D® の CSDB オブジェクト（データモジュールなど）を読�
 | 適用性: ACT・CCT・PCT の読み取りと、`assert` / `evaluate` の 3 値評価（applicable / notApplicable / undetermined） | `readAct` / `readCct` / `readPct` / `ApplicEvaluator` / `evaluateApplic` |
 | 1 件のデータモジュールの検証（整形式・XSD・BREX・参照）をまとめ、検証状態 `VerificationStatus` を返す | `verifyDataModule` |
 | 配布物の場所（`specDir`）と CSDB の場所（`csdbDirs`）を、環境変数か設定ファイルから決める | `resolveStackConfig` / `stackConfigPath` / `specDirHowTo` |
+| ツールの引数のパスを、読み書きしてよいフォルダー（`S1000D_ALLOWED_DIRS`・設定ファイルの `allowedDirs`）の中に限る | `resolveAllowedDirs` / `assertPathAllowed` / `isPathAllowed` / `allowedDirsStartupNote` / `OutsideAllowedDirsError` |
+| Streamable HTTP の Bearer 認証（`S1000D_HTTP_TOKEN`）。ループバック以外ではトークンを必須にする | `resolveHttpAuth` / `bearerAuthResponse` / `isLoopbackHost` / `HttpAuthConfigError` |
 | 検証結果（XSD・BREX・参照）と適用性の判定不能から、修正の候補を決定論的に決める | `suggestFixes` / `findUndeterminedApplicability` / `findApplicTables` |
 | 下書き（`DraftDataModule`）からデータモジュールを組み立て、DMC・ICN・PMC を採番する | `buildDataModule` / `buildContent` / `allocateDmc` / `allocateIcn` / `allocatePmc` |
 | 修正候補を文書に適用する（候補と一致する選択だけ） | `applyFix` / `applyFixes` |
@@ -118,6 +120,27 @@ XSD は、文書の版（`xsi:noNamespaceSchemaLocation` の `S1000D_<版>`）�
 ```
 
 `~/` で始まるパスと、設定ファイルのあるフォルダーからの相対パスも使えます。設定ファイルを用意したのは、Claude Desktop などの MCP ホストが plugin で入れたサーバーに環境変数を渡さないためです。ホストが `${S1000D_SPEC_DIR}` を置き換えずに文字のまま渡したときは、その値を使わずに設定ファイルを読み、`warnings` に理由を書きます。
+
+## 読み書きしてよいフォルダー
+
+`resolveAllowedDirs` は、環境変数 `S1000D_ALLOWED_DIRS`（OS のパスの区切り文字で区切る）か、設定ファイルの `allowedDirs` から、MCP サーバーがツールの引数で受け取ったパスを読み書きしてよいフォルダーを決めます。
+
+```json
+{
+  "specDir": "~/s1000d/issue-7",
+  "csdbDirs": ["~/projects/kenbaiki/csdb"],
+  "allowedDirs": ["~/projects/kenbaiki"]
+}
+```
+
+- 書かないときは制限しません（`enabled: false`）。空の環境変数・空の配列も同じです。
+- `assertPathAllowed(path, argument)` は、シンボリックリンクを解いた実際のパスが、許可したフォルダー（これも実際のパス）の中に無ければ `OutsideAllowedDirsError` を投げます。まだ無いパスは、存在する最も近い親の実際のパスに残りをつないで確かめます。誤りの文に、リンクの先のパスは入れません。
+- 存在しないフォルダー・フォルダーでないパス・相対パス（環境変数のとき）の項目は使わず、`ignored` に入れます。使える項目が 1 つも無いときは、すべてのパスを断ります。
+- 環境変数・設定ファイルに書いた `specDir`・`csdbDirs` は確かめません。確かめるのは、ツールの引数として渡された値だけです。
+
+## HTTP の認証
+
+`resolveHttpAuth(host)` は、環境変数 `S1000D_HTTP_TOKEN`（16 文字以上）を読みます。ループバック（`127.0.0.1`・`::1`・`localhost`）以外に束縛するときにトークンが無ければ、`HttpAuthConfigError` を投げます。`bearerAuthResponse(request, auth)` は、`Authorization: Bearer <トークン>` が一致しない要求に 401 の `Response` を返します。4 つの MCP サーバーの `--http` が使います。
 
 ## 修正提案
 

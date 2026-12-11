@@ -18,12 +18,43 @@ export function stripBom(text: string): string {
   return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
 }
 
+/** 誤りの文に残す、引用された文字列の長さの上限 */
+const MAX_QUOTED = 64;
+
+/**
+ * xmldom の誤りの文から、文書の中身を取り除く。誤りの文はツールの応答に入るので、XML でないファイル
+ * （設定ファイル・鍵など）をパスで渡されたときに、その中身が応答に出ないようにする。
+ * - 文書要素の外の文字列（`Unexpected content outside root element: '…'`）は、文字数だけにする
+ * - そのほかの引用（タグ名・属性名など）は MAX_QUOTED 文字までにする
+ */
+export function redactXmlParseMessage(message: string): string {
+  return message
+    .replace(
+      /Unexpected content outside root element: '([\s\S]*)'/,
+      (_m, text: string) => `Unexpected content outside root element (${text.length} characters)`,
+    )
+    .replace(/"([^"]*)"|'([^']*)'/g, (m, dq?: string, sq?: string) => {
+      const inner = dq ?? sq ?? '';
+      if (inner.length <= MAX_QUOTED) return m;
+      const q = dq !== undefined ? '"' : "'";
+      return `${q}${inner.slice(0, MAX_QUOTED)}…${q}`;
+    });
+}
+
+/** 先頭（BOM と空白を除く）が `<` でない文字列は XML の文書ではない。xmldom に渡さずに断る */
+const NOT_XML = 'Not an XML document: the first non-whitespace character is not "<"';
+
 export class XmldomFontoxpathEngine implements XmlEngine {
   parse(xml: string): ParsedXml {
     const issues: XmlParseIssue[] = [];
+    // XML でない入力（テキスト・JSON・鍵など）は、xmldom の誤りの文に中身が入るので、解析せずに断る
+    if (!/^\s*</.test(stripBom(xml))) {
+      issues.push({ level: 'fatalError', message: NOT_XML });
+      throw new XmlParseError(NOT_XML, issues);
+    }
     const parser = new DOMParser({
       onError: (level, message) => {
-        issues.push({ level, message });
+        issues.push({ level, message: redactXmlParseMessage(message) });
       },
     });
     let document: Document;
@@ -34,7 +65,7 @@ export class XmldomFontoxpathEngine implements XmlEngine {
       // xmldom 0.9 は致命的なエラーを onError に渡さず ParseError を投げる
       document = parser.parseFromString(stripBom(xml), 'text/xml') as Document;
     } catch (e) {
-      const message = (e as Error).message;
+      const message = redactXmlParseMessage((e as Error).message);
       issues.push({ level: 'fatalError', message });
       throw new XmlParseError(message, issues);
     }

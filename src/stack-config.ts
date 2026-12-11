@@ -23,6 +23,8 @@ export const CSDB_DIR_ENV = 'S1000D_CSDB_DIR';
 export const SCHEMA_DIR_ENV = 'S1000D_SCHEMA_DIR';
 export const DEFAULT_ISSUE_ENV = 'S1000D_DEFAULT_ISSUE';
 export const CONFIG_PATH_ENV = 'S1000D_CONFIG';
+/** ツールの引数で読み書きしてよいフォルダー（allowed-dirs.ts）。OS のパスの区切り文字で区切る */
+export const ALLOWED_DIRS_ENV = 'S1000D_ALLOWED_DIRS';
 
 /** 設定ファイルの中身 */
 export interface StackConfigFile {
@@ -41,6 +43,11 @@ export interface StackConfigFile {
    * 既にある文書の読み取り・検証・編集には使わない（文書の版は、文書ごとに読む）
    */
   defaultIssue?: string;
+  /**
+   * ツールの引数（path・csdbDirs など）で読み書きしてよいフォルダー（1 つなら文字列でもよい）。
+   * 書いたときだけ制限する（allowed-dirs.ts）。相対パスは設定ファイルのあるフォルダーを基準にする
+   */
+  allowedDirs?: string[] | string;
 }
 
 /** どこから決まったか */
@@ -57,6 +64,12 @@ export interface ResolvedStackConfig {
   /** 新しく作るときの既定の S1000D の版。指定が無いか、版として読めなければ undefined */
   defaultIssue?: string;
   defaultIssueSource?: StackConfigSource;
+  /**
+   * ツールの引数で読み書きしてよいフォルダー（書かれたまま。使えるかどうかは allowed-dirs.ts が確かめる）。
+   * undefined は「指定なし」（制限しない）。空の配列は「指定はあるが項目が無い」
+   */
+  allowedDirs?: string[];
+  allowedDirsSource?: StackConfigSource;
   /** 見に行った設定ファイルのパス */
   configPath: string;
   /** 設定ファイルがあったか */
@@ -176,6 +189,27 @@ export function resolveStackConfig(options: ResolveStackConfigOptions = {}): Res
       .filter((s): s is string => typeof s === 'string' && s.trim() !== '')
       .map(fromFile);
     if (out.schemaDirs.length > 0) out.schemaDirsSource = 'config';
+  }
+
+  // ツールの引数で読み書きしてよいフォルダー。環境変数の相対パスは allowed-dirs.ts が使えない項目として扱う
+  // （基準が決まらないため）。設定ファイルの相対パスは、ほかの項目と同じく設定ファイルのフォルダーを基準にする
+  const envAllowed = readEnv(env, ALLOWED_DIRS_ENV, warnings);
+  if (envAllowed) {
+    out.allowedDirs = envAllowed
+      .split(delimiter)
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+    out.allowedDirsSource = 'env';
+  } else if (file?.allowedDirs !== undefined && file.allowedDirs !== null) {
+    const list = Array.isArray(file.allowedDirs) ? file.allowedDirs : [file.allowedDirs];
+    const dirs = list
+      .filter((s): s is string => typeof s === 'string' && s.trim() !== '')
+      .map(fromFile);
+    // 空の配列・空文字は「書いていない」と同じ（環境変数の空と同じ扱い）
+    if (dirs.length > 0) {
+      out.allowedDirs = dirs;
+      out.allowedDirsSource = 'config';
+    }
   }
 
   // 新しく作るときの既定の版。版として読めない値は使わず、warnings に書く（作る側は組み込みの既定で作る）

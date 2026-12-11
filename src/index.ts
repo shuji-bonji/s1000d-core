@@ -42,6 +42,8 @@ export {
   readTargetIdent,
   type NonDmIdent,
 } from './data-module.js';
+export * from './allowed-dirs.js';
+export * from './http-auth.js';
 export * from './xml/index.js';
 export * from './xml/schema-validator.js';
 export * from './verify/index.js';

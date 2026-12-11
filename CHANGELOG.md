@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.31.0 (2026-12-11)
+
+MCP サーバーが、ツールの引数で受け取ったパスを読み書きできる場所を限定する仕組みと、Streamable HTTP で起動したときの認証を足しました。4 つの MCP サーバー（reader・writer・verify・brex）が共通に使います。XML でないファイルを渡されたときに、解析の誤りの文にファイルの中身が入らないようにしました。
+
+### 読み書きしてよいフォルダー（`allowed-dirs.ts`）
+
+- 環境変数 `S1000D_ALLOWED_DIRS`（OS のパスの区切り文字で区切る）と、設定ファイルの `allowedDirs` を読みます（`resolveStackConfig` の `allowedDirs`・`allowedDirsSource`）。
+- `resolveAllowedDirs`・`isPathAllowed`・`assertPathAllowed`・`allowedDirsStartupNote` と、誤り `OutsideAllowedDirsError`（`reason: 'OUTSIDE_ALLOWED_DIRS'`、`argument`・`path`・`allowedDirs`）を足しました。
+- 指定があるとき、パスはシンボリックリンクを解いた実際のパスで比べます。まだ無いパスは、存在する最も近い親の実際のパスに残りをつないで比べます。名前の前半だけが同じ隣のフォルダーは外とします。
+- 相対パス・存在しないパス・フォルダーでないパスの項目は使いません（許可を増やしません）。使える項目が 1 つも無ければ、すべて断ります。
+- 指定が無いとき（環境変数が空、設定ファイルの配列が空のときも）は制限しません。
+- pdf-writer-mcp の `PDF_WRITER_ALLOWED_DIRS` と同じ考え方です。
+
+### HTTP の認証（`http-auth.ts`）
+
+- 環境変数 `S1000D_HTTP_TOKEN`（16 文字以上）があれば、`Authorization: Bearer <トークン>` を求めます（`resolveHttpAuth`・`bearerAuthResponse`・`isAuthorized`）。比べるときは、SHA-256 の値を `timingSafeEqual` で比べます。
+- ループバック以外に束縛するときにトークンが無ければ、`HttpAuthConfigError` を投げます（起動させない）。誤りの文にトークンは入れません。
+- `isLoopbackHost` を足しました。
+
+### 解析の誤りの文
+
+- `XmldomFontoxpathEngine.parse` は、先頭（BOM と空白を除く）が `<` でない文字列を解析せずに断ります（`Not an XML document: …`）。これまでは xmldom の誤りの文 `Unexpected content outside root element: '…'` に、最初の `<` より前の文字列がそのまま入っていました。
+- xmldom の誤りの文のうち、文書要素の外の文字列は文字数だけにし、ほかの引用（タグ名・属性名など）は 64 文字までにします（`redactXmlParseMessage`）。
+
+### テスト
+
+- `src/allowed-dirs.test.ts`（10 件）・`src/http-auth.test.ts`（8 件）・`src/xml/xmldom-redact.test.ts`（7 件）を足しました。513 件が通ります（配布物を使うテストは除く）。
+
 ## 0.30.0 (2026-12-03)
 
 照合と検証の結果の `target` に、DML・DDN・データ更新ファイル（UPF）・ICN メタデータファイル（IMF）・SCORM コンテンツパッケージの識別を入れるようにしました（[shuji-bonji/s1000d-stack#41](https://github.com/shuji-bonji/s1000d-stack/issues/41)、D-51）。これまでは、これらの文書の `target` にコードも発行番号も無く、XML を文字列で渡したときに、どの文書の結果かを結果から読み取れませんでした。

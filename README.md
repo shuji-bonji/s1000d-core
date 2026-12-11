@@ -33,7 +33,7 @@ A shared library for reading S1000D® CSDB objects (data modules and others) and
 | Applicability: read the ACT, CCT and PCT, and evaluate `assert` / `evaluate` with three values (applicable / notApplicable / undetermined) | `readAct` / `readCct` / `readPct` / `ApplicEvaluator` / `evaluateApplic` |
 | Validate one data module (well-formedness, XSD, BREX, references) in one call and return the verification status `VerificationStatus` | `verifyDataModule` |
 | Decide the distribution folder (`specDir`) and the CSDB folders (`csdbDirs`) from environment variables or a config file | `resolveStackConfig` / `stackConfigPath` / `specDirHowTo` |
-| Restrict paths given in tool arguments to the folders the server may read and write (`S1000D_ALLOWED_DIRS`, `allowedDirs` in the config file) | `resolveAllowedDirs` / `assertPathAllowed` / `isPathAllowed` / `allowedDirsStartupNote` / `OutsideAllowedDirsError` |
+| Decide where the MCP servers read and write, one location per purpose (CSDB, input folders, report folder), and resolve and check path arguments against them | `resolveLocations` / `resolveReadPath` / `isInCsdb` / `assertWritablePath` / `resolveReportFile` / `rejectRemovedArguments` / `locationsStartupLines` / `locationsInstructionsPrefix` / `LocationError` |
 | Bearer authentication for Streamable HTTP (`S1000D_HTTP_TOKEN`); the token is required when not bound to loopback | `resolveHttpAuth` / `bearerAuthResponse` / `isLoopbackHost` / `HttpAuthConfigError` |
 | Decide fix candidates deterministically from the verification result (XSD, BREX, references) and from undetermined applicability | `suggestFixes` / `findUndeterminedApplicability` / `findApplicTables` |
 | Build a data module from a draft (`DraftDataModule`) and number DMCs, ICNs and PMCs | `buildDataModule` / `buildContent` / `allocateDmc` / `allocateIcn` / `allocatePmc` |
@@ -121,22 +121,30 @@ Only the XSD of the same issue as the document (`S1000D_<issue>` in `xsi:noNames
 
 Paths that start with `~/` and paths relative to the folder of the config file are accepted. The config file exists because MCP hosts such as Claude Desktop do not pass environment variables to servers installed as plugins. If the host passes `${S1000D_SPEC_DIR}` through as literal text without substituting it, that value is ignored, the config file is read instead, and the reason is written to `warnings`.
 
-## Folders the server may read and write
+## Where the servers read and write
 
-`resolveAllowedDirs` decides, from the environment variable `S1000D_ALLOWED_DIRS` (separated by the OS path delimiter) or `allowedDirs` in the config file, the folders that paths given in tool arguments of the MCP servers may read and write.
+The MCP servers take every location from the startup settings, one per purpose. No tool argument names a folder.
+
+| Location | Environment variable | Config file | Use |
+|---|---|---|---|
+| CSDB | `S1000D_CSDB_DIR` | `csdbDirs` | Read and write. The first folder is where writer writes |
+| Input folders | `S1000D_INPUT_DIRS` | `inputDirs` | Read only |
+| Report folder | `S1000D_REPORT_DIR` | `reportDir` | Reports of `verify_csdb` |
 
 ```json
 {
   "specDir": "~/s1000d/issue-7",
   "csdbDirs": ["~/projects/kenbaiki/csdb"],
-  "allowedDirs": ["~/projects/kenbaiki"]
+  "inputDirs": ["~/projects/kenbaiki/input"],
+  "reportDir": "~/projects/kenbaiki/reports"
 }
 ```
 
-- When it is not written, paths are not restricted (`enabled: false`). An empty environment variable or an empty array means the same.
-- `assertPathAllowed(path, argument)` throws `OutsideAllowedDirsError` when the real location of the path (symbolic links resolved) is not inside one of the allowed folders (also compared by real path). A path that does not exist yet is checked by joining the rest to the real path of its nearest existing parent. The error never contains the target of a link.
-- Entries that do not exist, are not folders, or are relative (in the environment variable) are not used and are listed in `ignored`. When no entry is usable, every path is refused.
-- `specDir` and `csdbDirs` written in the environment or the config file are not checked; only values given as tool arguments are.
+- `resolveReadPath(path, argument)` resolves a path argument. An absolute path must be inside an input folder or the CSDB (compared by real path, symbolic links resolved). A relative path is resolved against the input folders, then the CSDB: one match is returned, several are refused with `ambiguous-path` (`candidates`), none with `file-not-found` (`searched`), and a path that leaves its base with `outside-locations`. When neither location is set, it throws `locations-not-set`.
+- `assertWritablePath` allows writing only inside the CSDB (`read-only-location` for the input folders). `resolveReportFile(reportFile, argument)` resolves a relative `.json` file name inside the report folder (`report-dir-not-set`, `invalid-report-file`).
+- Errors are `LocationError` (`code`, `argument`, `detail`, `extra`). `rejectRemovedArguments` refuses arguments that were removed (`argument-removed`), such as `csdbDirs` and `reportPath`.
+- `S1000D_ALLOWED_DIRS` and `allowedDirs` are no longer read (0.32.0). When one is still set, `resolveStackConfig` reports it in `legacyAllowedDirs`, and `locationsStartupLines` / `locationsInstructionsPrefix` say so.
+- `walkCsdbDirs` walks the CSDB with limits (`CSDB_WALK_LIMITS`: depth 20, 100,000 entries), skipping `node_modules` and dot folders and not following symbolic links.
 
 ## HTTP authentication
 

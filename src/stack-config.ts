@@ -3,7 +3,11 @@
  *
  * 新しく作るときの既定の S1000D の版（`defaultIssue`）も、ここで決める。
  *
- * 読む順番: 環境変数（`S1000D_SPEC_DIR` / `S1000D_CSDB_DIR` / `S1000D_SCHEMA_DIR` / `S1000D_DEFAULT_ISSUE`）→ 設定ファイル。
+ * ツールの引数のパスを受け付ける場所（CSDB・入力の置き場所 `inputDirs`・レポートの出力先 `reportDir`）も、ここで決める。
+ * 引数のパスがその中にあるかは locations.ts が確かめる。
+ *
+ * 読む順番: 環境変数（`S1000D_SPEC_DIR` / `S1000D_CSDB_DIR` / `S1000D_SCHEMA_DIR` / `S1000D_DEFAULT_ISSUE` /
+ * `S1000D_INPUT_DIRS` / `S1000D_REPORT_DIR`）→ 設定ファイル。
  * 設定ファイルの既定の場所は `$XDG_CONFIG_HOME/s1000d-stack/config.json`（`XDG_CONFIG_HOME` が無ければ `~/.config`）。
  * `S1000D_CONFIG` で別の場所を指せる。
  *
@@ -23,8 +27,15 @@ export const CSDB_DIR_ENV = 'S1000D_CSDB_DIR';
 export const SCHEMA_DIR_ENV = 'S1000D_SCHEMA_DIR';
 export const DEFAULT_ISSUE_ENV = 'S1000D_DEFAULT_ISSUE';
 export const CONFIG_PATH_ENV = 'S1000D_CONFIG';
-/** ツールの引数で読み書きしてよいフォルダー（allowed-dirs.ts）。OS のパスの区切り文字で区切る */
-export const ALLOWED_DIRS_ENV = 'S1000D_ALLOWED_DIRS';
+/** 入力の置き場所（読むだけ）。CSDB の外のマニュアル・素材・BREX・DM を置く。OS のパスの区切り文字で区切る */
+export const INPUT_DIRS_ENV = 'S1000D_INPUT_DIRS';
+/** verify_csdb のレポートの出力先 */
+export const REPORT_DIR_ENV = 'S1000D_REPORT_DIR';
+/**
+ * 0.31.0 の許可フォルダー。0.32.0 で廃止し、読まない（設定されていれば警告だけを出す）。
+ * CSDB は `csdbDirs`、入力は `inputDirs`、レポートは `reportDir` に移す
+ */
+export const LEGACY_ALLOWED_DIRS_ENV = 'S1000D_ALLOWED_DIRS';
 
 /** 設定ファイルの中身 */
 export interface StackConfigFile {
@@ -44,10 +55,14 @@ export interface StackConfigFile {
    */
   defaultIssue?: string;
   /**
-   * ツールの引数（path・csdbDirs など）で読み書きしてよいフォルダー（1 つなら文字列でもよい）。
-   * 書いたときだけ制限する（allowed-dirs.ts）。相対パスは設定ファイルのあるフォルダーを基準にする
+   * 入力の置き場所（1 つなら文字列でもよい）。読むだけ。ツールの引数の `path`・`manualPath`・素材・BREX のファイルは、
+   * CSDB かここの中だけを指せる（locations.ts）。相対パスは設定ファイルのあるフォルダーを基準にする
    */
-  allowedDirs?: string[] | string;
+  inputDirs?: string[] | string;
+  /** verify_csdb のレポートの出力先。引数の `reportFile` は、ここからの相対パス */
+  reportDir?: string;
+  /** 0.31.0 の許可フォルダー。0.32.0 で廃止し、読まない（書かれていれば警告だけを出す） */
+  allowedDirs?: unknown;
 }
 
 /** どこから決まったか */
@@ -64,12 +79,14 @@ export interface ResolvedStackConfig {
   /** 新しく作るときの既定の S1000D の版。指定が無いか、版として読めなければ undefined */
   defaultIssue?: string;
   defaultIssueSource?: StackConfigSource;
-  /**
-   * ツールの引数で読み書きしてよいフォルダー（書かれたまま。使えるかどうかは allowed-dirs.ts が確かめる）。
-   * undefined は「指定なし」（制限しない）。空の配列は「指定はあるが項目が無い」
-   */
-  allowedDirs?: string[];
-  allowedDirsSource?: StackConfigSource;
+  /** 入力の置き場所（書かれたまま。使えるかどうかは locations.ts が確かめる）。指定が無ければ空 */
+  inputDirs: string[];
+  inputDirsSource?: StackConfigSource;
+  /** レポートの出力先（書かれたまま） */
+  reportDir?: string;
+  reportDirSource?: StackConfigSource;
+  /** 廃止した `S1000D_ALLOWED_DIRS` / `allowedDirs` が書かれていた場所（読まない。警告のため） */
+  legacyAllowedDirs?: StackConfigSource;
   /** 見に行った設定ファイルのパス */
   configPath: string;
   /** 設定ファイルがあったか */
@@ -129,6 +146,7 @@ export function resolveStackConfig(options: ResolveStackConfigOptions = {}): Res
   const out: ResolvedStackConfig = {
     csdbDirs: [],
     schemaDirs: [],
+    inputDirs: [],
     configPath,
     configFound: false,
     warnings,
@@ -191,26 +209,36 @@ export function resolveStackConfig(options: ResolveStackConfigOptions = {}): Res
     if (out.schemaDirs.length > 0) out.schemaDirsSource = 'config';
   }
 
-  // ツールの引数で読み書きしてよいフォルダー。環境変数の相対パスは allowed-dirs.ts が使えない項目として扱う
-  // （基準が決まらないため）。設定ファイルの相対パスは、ほかの項目と同じく設定ファイルのフォルダーを基準にする
-  const envAllowed = readEnv(env, ALLOWED_DIRS_ENV, warnings);
-  if (envAllowed) {
-    out.allowedDirs = envAllowed
+  // 入力の置き場所。環境変数の相対パスは locations.ts が使えない項目として扱う（基準が決まらないため）。
+  // 設定ファイルの相対パスは、ほかの項目と同じく設定ファイルのフォルダーを基準にする
+  const envInput = readEnv(env, INPUT_DIRS_ENV, warnings);
+  if (envInput) {
+    out.inputDirs = envInput
       .split(delimiter)
       .map((s) => s.trim())
       .filter((s) => s.length > 0);
-    out.allowedDirsSource = 'env';
-  } else if (file?.allowedDirs !== undefined && file.allowedDirs !== null) {
-    const list = Array.isArray(file.allowedDirs) ? file.allowedDirs : [file.allowedDirs];
-    const dirs = list
+    out.inputDirsSource = 'env';
+  } else if (file?.inputDirs !== undefined && file.inputDirs !== null) {
+    const list = Array.isArray(file.inputDirs) ? file.inputDirs : [file.inputDirs];
+    out.inputDirs = list
       .filter((s): s is string => typeof s === 'string' && s.trim() !== '')
       .map(fromFile);
-    // 空の配列・空文字は「書いていない」と同じ（環境変数の空と同じ扱い）
-    if (dirs.length > 0) {
-      out.allowedDirs = dirs;
-      out.allowedDirsSource = 'config';
-    }
+    if (out.inputDirs.length > 0) out.inputDirsSource = 'config';
   }
+
+  const envReport = readEnv(env, REPORT_DIR_ENV, warnings);
+  if (envReport) {
+    out.reportDir = envReport;
+    out.reportDirSource = 'env';
+  } else if (typeof file?.reportDir === 'string' && file.reportDir.trim() !== '') {
+    out.reportDir = fromFile(file.reportDir);
+    out.reportDirSource = 'config';
+  }
+
+  // 廃止した許可フォルダー。読まずに、書かれていた場所だけを覚える（起動時と instructions で知らせる）
+  if (readEnv(env, LEGACY_ALLOWED_DIRS_ENV, []) !== undefined) out.legacyAllowedDirs = 'env';
+  else if (file?.allowedDirs !== undefined && file.allowedDirs !== null)
+    out.legacyAllowedDirs = 'config';
 
   // 新しく作るときの既定の版。版として読めない値は使わず、warnings に書く（作る側は組み込みの既定で作る）
   let issueIgnored = false;

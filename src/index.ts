@@ -42,7 +42,7 @@ export {
   readTargetIdent,
   type NonDmIdent,
 } from './data-module.js';
-export * from './allowed-dirs.js';
+export * from './locations.js';
 export * from './http-auth.js';
 export * from './xml/index.js';
 export * from './xml/schema-validator.js';
@@ -58,16 +58,20 @@ export {
 export { formatPmc, parsePmc, parsePmcFileName, samePmc } from './pmc.js';
 export { CsdbIndex } from './csdb-index.js';
 export {
+  CSDB_WALK_LIMITS,
   CsdbWriteConflictError,
   DirectoryCsdbSource,
   MemoryCsdbSource,
   classifyCsdbFileName,
+  csdbWalkTruncationNote,
   fingerprintDirs,
   isWritableCsdbSource,
   listCsdbObjects,
+  walkCsdbDirs,
   type CsdbObject,
   type CsdbObjectKind,
   type CsdbSource,
+  type CsdbWalkTruncation,
   type CsdbWriteOptions,
   type MemoryCsdbEntry,
   type WritableCsdbSource,
@@ -86,6 +90,9 @@ export {
   CONFIG_PATH_ENV,
   CSDB_DIR_ENV,
   DEFAULT_ISSUE_ENV,
+  INPUT_DIRS_ENV,
+  LEGACY_ALLOWED_DIRS_ENV,
+  REPORT_DIR_ENV,
   SCHEMA_DIR_ENV,
   SPEC_DIR_ENV,
   resolveBuildIssue,

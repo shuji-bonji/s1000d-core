@@ -4,13 +4,12 @@
  * S1000D は CSDB の機能を定めるが、特定の保管方法は定めない。ここでは「フォルダーの中に
  * `DMC-….XML` の名前で置かれたファイル」を CSDB と見なす（配布物の Bike Samples と同じ形）。
  */
-import { readdirSync, statSync } from 'node:fs';
 import { compareIssueInfo } from './issue-rules.js';
-import { join } from 'node:path';
 import { readBrex } from './brex/read.js';
 import type { BrexDocument } from './brex/types.js';
 import type { BrexResolver } from './brex/chain.js';
 import { CsdbIndex } from './csdb-index.js';
+import { walkCsdbDirs } from './csdb-source.js';
 import { parseDmcFileName, sameDmc } from './dmc.js';
 import type { DmCode, DmRef, DmcFileName } from './types.js';
 import type { XmlEngine } from './xml/engine.js';
@@ -24,31 +23,11 @@ export interface CsdbEntry {
 /** フォルダー（再帰）から DMC ファイルを集める。 */
 export function listDataModules(dirs: string[]): CsdbEntry[] {
   const out: CsdbEntry[] = [];
-  const walk = (dir: string) => {
-    let entries;
-    try {
-      entries = readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const e of entries) {
-      const p = join(dir, e.name);
-      if (e.isDirectory()) {
-        if (e.name === 'node_modules' || e.name.startsWith('.')) continue;
-        walk(p);
-      } else if (/^DMC-.*\.xml$/i.test(e.name)) {
-        const name = parseDmcFileName(e.name);
-        if (name.ok) out.push({ path: p, name: name.value });
-      }
-    }
-  };
-  for (const d of dirs) {
-    try {
-      if (statSync(d).isDirectory()) walk(d);
-    } catch {
-      // 無いフォルダーは無視する
-    }
-  }
+  walkCsdbDirs(dirs, (_root, p, fileName) => {
+    if (!/^DMC-.*\.xml$/i.test(fileName)) return;
+    const name = parseDmcFileName(fileName);
+    if (name.ok) out.push({ path: p, name: name.value });
+  });
   return out;
 }
 

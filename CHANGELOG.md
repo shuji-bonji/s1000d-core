@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.32.0 (2026-12-12)
+
+MCP サーバーが読み書きする場所を、目的ごとの起動時の設定に分けました。設定していないときに「どこでも読み書きできる」状態になっていたのをやめ、場所の引数を伴う呼び出しを断ります。**破壊的な変更です**（`allowed-dirs.ts` の API を取り除きました）。
+
+### 場所の設定（`stack-config.ts`）
+
+| 場所 | 環境変数 | 設定ファイル | 使い道 |
+|---|---|---|---|
+| CSDB | `S1000D_CSDB_DIR` | `csdbDirs` | 読み書き。1 件目が書き込み先 |
+| 入力の置き場所（新規） | `S1000D_INPUT_DIRS` | `inputDirs` | 読むだけ |
+| レポートの出力先（新規） | `S1000D_REPORT_DIR` | `reportDir` | verify のレポート |
+
+- `resolveStackConfig` が `inputDirs`・`inputDirsSource`・`reportDir`・`reportDirSource` を返します。`S1000D_ALLOWED_DIRS`・`allowedDirs` は読まず、残っていれば `legacyAllowedDirs` で知らせます。
+- 定数 `INPUT_DIRS_ENV`・`REPORT_DIR_ENV`・`LEGACY_ALLOWED_DIRS_ENV` を足し、`ALLOWED_DIRS_ENV` を取り除きました。
+
+### 場所の検査（`locations.ts`。`allowed-dirs.ts` の代わり）
+
+- `resolveLocations`・`locationsFromConfig`・`hasLocations` で、設定した場所を実際のパス（シンボリックリンクを解いたもの）で持ちます。
+- `resolveReadPath(path, argument)`: 読むパスを解きます。絶対パスは、入力の置き場所か CSDB の中に限ります。相対パスは、入力の置き場所、次に CSDB を基準に解き、1 か所で見つかればそれを、2 か所以上なら `ambiguous-path`（`candidates`）、どこにも無ければ `file-not-found`（`searched`）、基準の外へ出るなら `outside-locations` を返します。`~` は展開しません。どちらも未設定なら `locations-not-set`。
+- `isInCsdb`・`assertWritablePath`（入力の置き場所は `read-only-location`）。
+- `resolveReportFile(reportFile, argument)`: レポートの出力先の中のファイル名を解きます。相対パスで、各部分は `[A-Za-z0-9._-]+`、`.json` で終わるものに限ります（`invalid-report-file`）。出力先が未設定なら `report-dir-not-set`。
+- 誤りは `LocationError`（`code`・`argument`・`detail`・`extra`）。`code` は `locations-not-set`・`outside-locations`・`ambiguous-path`・`file-not-found`・`read-only-location`・`report-dir-not-set`・`invalid-report-file`・`argument-removed`。
+- `rejectRemovedArguments` と文 `CSDB_DIRS_ARGUMENT_REMOVED`・`REPORT_PATH_ARGUMENT_REMOVED`: 廃止した引数を黙って無視せずに断るためのものです。
+- `locationsStartupLines`（起動時の告知。未設定なら目立つ枠で書く）・`locationsInstructionsPrefix`（未設定なら instructions の先頭に `IMPORTANT — NOT CONFIGURED`）・`LOCATIONS_INSTRUCTIONS`（4 本に共通の説明）・`locationsHowTo`。
+- 取り除いたもの: `resolveAllowedDirs`・`isPathAllowed`・`assertPathAllowed`・`allowedDirsStartupNote`・`OutsideAllowedDirsError`。
+
+### CSDB をたどる深さと件数の上限（`csdb-source.ts`）
+
+- `walkCsdbDirs` と `CSDB_WALK_LIMITS`（深さ 20・項目 100,000）を足し、CSDB の一覧・索引・`listDataModules`・`fingerprintDirs` が共通に使います。`node_modules` とドットで始まるフォルダーは見ず、シンボリックリンクはたどりません。上限で止まったときは `csdbWalkTruncationNote` の文を `CsdbIndex.walkNotes`・`DirectoryCsdbSource.truncated` で知らせます。
+
+### テスト
+
+- `src/locations.test.ts` を足し、`src/allowed-dirs.test.ts` を取り除きました。
+
+### 移行の手順
+
+1. CSDB を設定します。環境変数 `S1000D_CSDB_DIR`、または設定ファイル `~/.config/s1000d-stack/config.json` の `"csdbDirs": ["/absolute/csdb"]`。ツールの引数 `csdbDirs` に渡していたフォルダーを、ここに書きます。
+2. CSDB の外のファイル（下書きの JSON・マニュアル・素材・レビューを頼まれた DM の写しなど）をツールに読ませるなら、入力の置き場所を設定します。`S1000D_INPUT_DIRS`（OS のパスの区切り文字で区切る）、または `"inputDirs": [...]`。読むだけの場所で、writer はここへ書き戻しません。
+3. verify の `verify_csdb` でレポートをファイルに書き出すなら、レポートの出力先を設定します。`S1000D_REPORT_DIR`、または `"reportDir": "/absolute/reports"`。引数は `reportPath`（パス）から `reportFile`（出力先の中のファイル名。例 `2026-12-12/csdb.json`）に変わります。
+4. `S1000D_ALLOWED_DIRS` と設定ファイルの `allowedDirs` を消します。もう読みません（残っていると、起動時と instructions の先頭で知らせます）。
+5. MCP クライアントを起動し直します。
+
+設定ファイルの相対パスは、設定ファイルのあるフォルダーを基準に解きます。環境変数と設定ファイルの両方にあれば、環境変数が勝ちます。
+
 ## 0.31.0 (2026-12-11)
 
 MCP サーバーが、ツールの引数で受け取ったパスを読み書きできる場所を限定する仕組みと、Streamable HTTP で起動したときの認証を足しました。4 つの MCP サーバー（reader・writer・verify・brex）が共通に使います。XML でないファイルを渡されたときに、解析の誤りの文にファイルの中身が入らないようにしました。

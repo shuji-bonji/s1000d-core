@@ -123,10 +123,38 @@ export function classifyCsdbFileName(fileName: string): CsdbObject | undefined {
   return obj;
 }
 
-/** フォルダー群（再帰）から CSDB オブジェクトを集める。XML でないファイルは ICN だけを拾う */
-export function listCsdbObjects(dirs: string[]): CsdbObject[] {
-  const out: CsdbObject[] = [];
-  const walk = (dir: string) => {
+/**
+ * CSDB のフォルダーをたどるときの上限（0.32.0）。CSDB に大きなフォルダー（ホームなど）を書いたときに、ディスク全体を
+ * たどらないための保険。超えたら打ち切り、`CsdbWalkTruncation` を返す
+ */
+export const CSDB_WALK_LIMITS = {
+  /** 起点のフォルダーからの深さ（起点が 0） */
+  maxDepth: 20,
+  /** 見たファイルとフォルダーの数（すべての起点の合計） */
+  maxEntries: 100_000,
+} as const;
+
+/** たどるのを打ち切った理由 */
+export interface CsdbWalkTruncation {
+  reason: 'max-depth' | 'max-entries';
+  limit: number;
+  /** 打ち切った場所（起点のフォルダー） */
+  dir: string;
+}
+
+/**
+ * フォルダー群を再帰でたどり、ファイルごとに `onFile` を呼ぶ。`node_modules` と `.` で始まるフォルダーは飛ばし、
+ * シンボリックリンクはたどらない（`Dirent` はリンクの先を見ない）。上限を超えたら打ち切った理由を返す
+ */
+export function walkCsdbDirs(
+  dirs: string[],
+  onFile: (root: string, path: string, name: string) => void,
+  limits: { maxDepth: number; maxEntries: number } = CSDB_WALK_LIMITS,
+): CsdbWalkTruncation | undefined {
+  let seen = 0;
+  let truncated: CsdbWalkTruncation | undefined;
+  const walk = (root: string, dir: string, depth: number) => {
+    if (truncated) return;
     let entries;
     try {
       entries = readdirSync(dir, { withFileTypes: true });
@@ -134,25 +162,55 @@ export function listCsdbObjects(dirs: string[]): CsdbObject[] {
       return;
     }
     for (const e of entries) {
+      if (truncated) return;
+      if (++seen > limits.maxEntries) {
+        truncated = { reason: 'max-entries', limit: limits.maxEntries, dir: root };
+        return;
+      }
       const p = join(dir, e.name);
       if (e.isDirectory()) {
         if (e.name === 'node_modules' || e.name.startsWith('.')) continue;
-        walk(p);
+        if (depth + 1 > limits.maxDepth) {
+          truncated = { reason: 'max-depth', limit: limits.maxDepth, dir: root };
+          return;
+        }
+        walk(root, p, depth + 1);
         continue;
       }
-      const obj = classifyCsdbFileName(e.name);
-      if (!obj) continue;
-      obj.path = p;
-      out.push(obj);
+      onFile(root, p, e.name);
     }
   };
   for (const d of dirs) {
     try {
-      if (statSync(d).isDirectory()) walk(d);
+      if (statSync(d).isDirectory()) walk(d, d, 0);
     } catch {
       // 無いフォルダーは無視する
     }
+    if (truncated) break;
   }
+  return truncated;
+}
+
+/** 打ち切ったときの注記（応答の `_notes` に使う） */
+export function csdbWalkTruncationNote(t: CsdbWalkTruncation): string {
+  return t.reason === 'max-depth'
+    ? `The CSDB folder ${t.dir} is deeper than ${t.limit} levels; the walk stopped there and some objects may be missing. Point the CSDB setting at the CSDB folder itself, not a folder above it.`
+    : `More than ${t.limit} files and folders were found under the CSDB folders (stopped in ${t.dir}); some objects may be missing. Point the CSDB setting at the CSDB folder itself, not a folder above it.`;
+}
+
+/** フォルダー群（再帰）から CSDB オブジェクトを集める。XML でないファイルは ICN だけを拾う */
+export function listCsdbObjects(
+  dirs: string[],
+  onTruncated?: (t: CsdbWalkTruncation) => void,
+): CsdbObject[] {
+  const out: CsdbObject[] = [];
+  const truncated = walkCsdbDirs(dirs, (_root, p, name) => {
+    const obj = classifyCsdbFileName(name);
+    if (!obj) return;
+    obj.path = p;
+    out.push(obj);
+  });
+  if (truncated) onTruncated?.(truncated);
   return out;
 }
 
@@ -166,36 +224,15 @@ export function listCsdbObjects(dirs: string[]): CsdbObject[] {
  */
 export function fingerprintDirs(dirs: string[]): string {
   const lines: string[] = [];
-  const walk = (root: string, dir: string) => {
-    let entries;
+  walkCsdbDirs([...new Set(dirs)], (root, p, name) => {
+    if (!classifyCsdbFileName(name)) return;
     try {
-      entries = readdirSync(dir, { withFileTypes: true });
+      const st = statSync(p);
+      lines.push(`${root}\0${relative(root, p)}\0${st.size}\0${st.mtimeMs}`);
     } catch {
-      return;
+      // 消えたファイルは無視する
     }
-    for (const e of entries) {
-      const p = join(dir, e.name);
-      if (e.isDirectory()) {
-        if (e.name === 'node_modules' || e.name.startsWith('.')) continue;
-        walk(root, p);
-        continue;
-      }
-      if (!classifyCsdbFileName(e.name)) continue;
-      try {
-        const st = statSync(p);
-        lines.push(`${root}\0${relative(root, p)}\0${st.size}\0${st.mtimeMs}`);
-      } catch {
-        // 消えたファイルは無視する
-      }
-    }
-  };
-  for (const d of [...new Set(dirs)]) {
-    try {
-      if (statSync(d).isDirectory()) walk(d, d);
-    } catch {
-      // 無いフォルダーは無視する
-    }
-  }
+  });
   lines.sort();
   return createHash('sha256').update(lines.join('\n')).digest('hex');
 }
@@ -209,8 +246,13 @@ export class DirectoryCsdbSource implements WritableCsdbSource {
   get description(): string {
     return `directories: ${this.dirs.join(', ')}`;
   }
+  /** 最後の `list()` で、上限を超えてたどるのを打ち切ったときの理由 */
+  truncated: CsdbWalkTruncation | undefined;
   list(): CsdbObject[] {
-    return listCsdbObjects([...this.dirs]);
+    this.truncated = undefined;
+    return listCsdbObjects([...this.dirs], (t) => {
+      this.truncated = t;
+    });
   }
   readText(object: CsdbObject): string {
     return readFileSync(object.path, 'utf8');

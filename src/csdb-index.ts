@@ -6,7 +6,13 @@
  */
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
-import { DirectoryCsdbSource, type CsdbObject, type CsdbSource } from './csdb-source.js';
+import {
+  DirectoryCsdbSource,
+  csdbWalkTruncationNote,
+  type CsdbObject,
+  type CsdbSource,
+  type CsdbWalkTruncation,
+} from './csdb-source.js';
 import { sameDmc } from './dmc.js';
 import { samePmc } from './pmc.js';
 import { compareIssueInfo } from './issue-rules.js';
@@ -41,6 +47,17 @@ export class CsdbIndex {
   /** 任意の `CsdbSource` の上に索引を作る。一覧はこのときに 1 回だけ取る */
   static fromSource(source: CsdbSource): CsdbIndex {
     return new CsdbIndex(source.list(), source);
+  }
+
+  /** フォルダーから作ったとき、上限を超えてたどるのを打ち切った理由（無ければ undefined） */
+  get truncated(): CsdbWalkTruncation | undefined {
+    return this.source instanceof DirectoryCsdbSource ? this.source.truncated : undefined;
+  }
+
+  /** 打ち切ったときの注記（応答の `_notes` に足す）。無ければ空 */
+  get walkNotes(): string[] {
+    const t = this.truncated;
+    return t ? [csdbWalkTruncationNote(t)] : [];
   }
 
   /** 出どころの説明。source が無ければ 'files' */

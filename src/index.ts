@@ -43,6 +43,7 @@ export {
   type NonDmIdent,
 } from './data-module.js';
 export * from './locations.js';
+export * from './input-listing.js';
 export * from './http-auth.js';
 export * from './xml/index.js';
 export * from './xml/schema-validator.js';

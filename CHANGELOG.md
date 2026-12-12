@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.33.0 (2026-12-12)
+
+- 入力の置き場所（`S1000D_INPUT_DIRS`・`inputDirs`）のファイルを一覧する `listInputFiles` と、その上限 `INPUT_LIST_LIMITS` を足しました（`src/input-listing.ts`）。
+  - 返すのは、置き場所からの相対パス（区切りは `/`）と、他のツールの引数にそのまま渡せる値 `argument` です。同じ相対パスが他の置き場所や CSDB にもあるときだけ、`argument` を絶対パスにします（`ambiguous-path` を避けるため）。
+  - 読むだけです。置き場所の外は見ません。シンボリックリンクはファイルもフォルダーもたどらず、数（`skippedLinks`）だけ返します。ドットで始まる名前と `node_modules` は見ません。
+  - `under`（置き場所の中のサブフォルダー）・`extensions`・`match` で絞れます。`under` に絶対パス・`~`・置き場所の外へ出るパスを渡すと、`outside-locations` で断ります。リンクを通って外へ出る `under` は開きません。
+  - 上限: 深さ（既定 5、最大 20）・1 回に返す件数（既定 200、最大 1000）・見る項目の数（100,000）。上限に当たったことは `dirsBeyondMaxDepth`・`entryLimitReached` で返します。
+- `LocationError` の種類に `input-dirs-not-set`（CSDB はあるが、入力の置き場所が無い）を足しました。
+- `LOCATIONS_INSTRUCTIONS` の最後の文を、「入力の置き場所を一覧するツールは無い」から、「s1000d-reader-mcp の `list_inputs` があれば使い、パスを推測しない」に変えました。4 サーバーの instructions に入ります。
+
 ## 0.32.0 (2026-12-12)
 
 MCP サーバーが読み書きする場所を、目的ごとの起動時の設定に分けました。設定していないときに「どこでも読み書きできる」状態になっていたのをやめ、場所の引数を伴う呼び出しを断ります。**破壊的な変更です**（`allowed-dirs.ts` の API を取り除きました）。

@@ -64,7 +64,9 @@ export type LocationErrorCode =
   /** `reportFile` の形が違う（絶対パス・`..`・`.json` 以外など） */
   | 'invalid-report-file'
   /** 廃止した引数（`csdbDirs`・`reportPath`）が渡された */
-  | 'argument-removed';
+  | 'argument-removed'
+  /** 入力の置き場所が設定されていない（CSDB はある）。一覧するものが無い（0.33.0） */
+  | 'input-dirs-not-set';
 
 /** 場所の検査で断ったときの誤り。message・各項目に、シンボリックリンクの先のパスは入れない */
 export class LocationError extends Error {
@@ -405,4 +407,4 @@ export function locationsInstructionsPrefix(loc: Locations = resolveLocations())
 }
 
 /** instructions に入れる、場所の決まりの説明（4 サーバー共通） */
-export const LOCATIONS_INSTRUCTIONS = `Locations are set when the server starts, never by tool arguments: the CSDB (${CSDB_DIR_ENV} or "csdbDirs" in ~/.config/s1000d-stack/config.json; read and write), input folders for files kept outside the CSDB (${INPUT_DIRS_ENV} or "inputDirs"; read only) and the report folder (${REPORT_DIR_ENV} or "reportDir"). A path argument may be absolute or relative to one of the CSDB or input folders; it must name a file inside them. Errors about locations come back as {"error": {"code", "path", "detail"}}: "locations-not-set" (no CSDB or input folder is set; tell the user how to set it, from detail), "outside-locations" (nothing was read or written; use a path inside the listed folders, do not look for another path to get around it, and tell the user if the file they want is outside), "ambiguous-path" (the relative path is in more than one folder; pick one of "candidates"), "read-only-location" (an input folder is not written to), "argument-removed" (csdbDirs / reportPath are no longer arguments). There is no tool that lists the input folders: use the paths the user gives, or that a manual names.`;
+export const LOCATIONS_INSTRUCTIONS = `Locations are set when the server starts, never by tool arguments: the CSDB (${CSDB_DIR_ENV} or "csdbDirs" in ~/.config/s1000d-stack/config.json; read and write), input folders for files kept outside the CSDB (${INPUT_DIRS_ENV} or "inputDirs"; read only) and the report folder (${REPORT_DIR_ENV} or "reportDir"). A path argument may be absolute or relative to one of the CSDB or input folders; it must name a file inside them. Errors about locations come back as {"error": {"code", "path", "detail"}}: "locations-not-set" (no CSDB or input folder is set; tell the user how to set it, from detail), "outside-locations" (nothing was read or written; use a path inside the listed folders, do not look for another path to get around it, and tell the user if the file they want is outside), "ambiguous-path" (the relative path is in more than one folder; pick one of "candidates"), "read-only-location" (an input folder is not written to), "argument-removed" (csdbDirs / reportPath are no longer arguments). To find a file in the input folders, call list_inputs of s1000d-reader-mcp when it is connected (it returns paths to pass as they are); otherwise use the paths the user gives, or that a manual names. Do not guess paths.`;

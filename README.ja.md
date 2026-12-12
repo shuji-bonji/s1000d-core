@@ -34,6 +34,7 @@ S1000D® の CSDB オブジェクト（データモジュールなど）を読�
 | 1 件のデータモジュールの検証（整形式・XSD・BREX・参照）をまとめ、検証状態 `VerificationStatus` を返す | `verifyDataModule` |
 | 配布物の場所（`specDir`）と CSDB の場所（`csdbDirs`）を、環境変数か設定ファイルから決める | `resolveStackConfig` / `stackConfigPath` / `specDirHowTo` |
 | MCP サーバーが読み書きする場所を目的ごと（CSDB・入力の置き場所・レポートの出力先）に決め、パスの引数をその中で解いて確かめる | `resolveLocations` / `resolveReadPath` / `isInCsdb` / `assertWritablePath` / `resolveReportFile` / `rejectRemovedArguments` / `locationsStartupLines` / `locationsInstructionsPrefix` / `LocationError` |
+| 入力の置き場所のファイルを、深さと件数に上限を設けて一覧し、相対パスと引数に渡す値を返す（シンボリックリンクとドットで始まる名前は除く） | `listInputFiles` / `INPUT_LIST_LIMITS` |
 | Streamable HTTP の Bearer 認証（`S1000D_HTTP_TOKEN`）。ループバック以外ではトークンを必須にする | `resolveHttpAuth` / `bearerAuthResponse` / `isLoopbackHost` / `HttpAuthConfigError` |
 | 検証結果（XSD・BREX・参照）と適用性の判定不能から、修正の候補を決定論的に決める | `suggestFixes` / `findUndeterminedApplicability` / `findApplicTables` |
 | 下書き（`DraftDataModule`）からデータモジュールを組み立て、DMC・ICN・PMC を採番する | `buildDataModule` / `buildContent` / `allocateDmc` / `allocateIcn` / `allocatePmc` |
